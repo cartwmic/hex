@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           run=52476532416
-          candidate=52487118951
+          candidate=52488678271
           gh run download "$candidate" -R "$GITHUB_REPOSITORY" -n fold -D fold
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
@@ -123,11 +123,19 @@ jobs:
                           if actual.lower() == (prefix + case["typed"]).lower(): break
                           print("Incomplete taps", attempt, case["typed"], actual, flush=True)
                       assert actual.lower() == (prefix + case["typed"]).lower(), actual
+                      offered = []
+                      if case["group"] == "context":
+                          root = ET.fromstring(device.dump_hierarchy())
+                          for node in root.iter("node"):
+                              if node.get("package") != package: continue
+                              label = node.get("content-desc", "")
+                              if label.startswith(("Suggest ", "Correction ")):
+                                  offered.append(label.split(" ", 1)[1])
                       device.click(*keys["space"])
                       time.sleep(0.15)
                       actual = editor.get_text().strip()
                       expected = prefix + case["expected"]
-                      print(name, case["group"], case["typed"], expected, actual, actual==expected, sep="\t", file=output, flush=True)
+                      print(name, case["group"], case["typed"], expected, actual, actual==expected, case["expected"] in offered, "|".join(offered), sep="\t", file=output, flush=True)
           PY
       - name: Save emulator evidence
         if: always()
