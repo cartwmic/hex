@@ -278,9 +278,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
             val options = if (model.language == "en" && token.length >= 3 && taps.size == lower.length &&
                 lower.all { it.isLetter() && model.code(it) != 0 } && !blocked(token) && decoder.personal?.owns(lower) != true &&
                 model.completions(lower, suggestSwearWords, previous).none { model.length(it) > lower.length }) {
-                val earlier = before.takeLastWhile { it.isLetter() || it in " '’" }.trim().split(' ')
-                    .filter { it.isNotEmpty() }.dropLast(1).map { model.index(lookup(it.lowercase())) }.filter { it >= 0 }
-                decoder.alternatives(lower, taps, previous, earlier, suggestSwearWords, decision())
+                decoder.alternatives(lower, taps, previous, earlierWords(), suggestSwearWords, decision())
             } else decision().readings
             for (r in options) if ('\'' in lower || !truncated(r.text)) add(reading(r.text))
         }
@@ -339,8 +337,16 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         }
         token = token.dropLast(1); decision = null
     }
-    private fun decision() = decision ?: guarded(decoder.decide(lookup(token.lowercase()), taps, previous, suggestSwearWords,
-        letterSpaces, shifted())).also { decision = it }
+    private fun earlierWords() = before.takeLastWhile { it.isLetter() || it in " '’" }.trim().split(' ')
+        .filter { it.isNotEmpty() }.dropLast(1).map { model.index(lookup(it.lowercase())) }.filter { it >= 0 }
+
+    private fun decision() = decision ?: run {
+        val typed = lookup(token.lowercase())
+        val initial = decoder.decide(typed, taps, previous, suggestSwearWords, letterSpaces, shifted())
+        if (model.language != "en" || token != typed || initial.readings.isEmpty() || model.index(typed) >= 0 ||
+            model.known(typed) || decoder.personal?.owns(typed) == true || initial.replace?.contains(' ') == true) initial
+        else decoder.resolve(initial, typed, earlierWords())
+    }.let(::guarded).also { decision = it }
     // The word's taps moved by one key, read on the drawn keys whether or not Adaptive touch reads [taps] on your own, made
     // only when the decoder asks; null while Whole word one key off is off or a tap's place on the keys isn't known.
     private fun shifted(): (() -> List<List<SpatialDecoder.Tap>>)? {

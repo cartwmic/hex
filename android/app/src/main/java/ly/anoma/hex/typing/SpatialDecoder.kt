@@ -215,14 +215,7 @@ internal class SpatialDecoder(val model: TypingModel) {
         return found.map { Found(it.key, it.value) }
     }
 
-    fun alternatives(typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>, swears: Boolean,
-                     decision: Decision): List<Reading> {
-        val literal = model.index(typed)
-        if (literal < 0 && model.known(typed)) return decision.readings
-        val edits = if (decision.readings.isEmpty() && literal < 0) 2 else 1
-        val limit = lmWeight * if (literal >= 0) model.languageCost(previous, literal) else UNKNOWN_COST
-        val candidates = search(taps, 0, taps.size, edits, swears, previous, substitutions = true)
-        fun contextLift(word: Int): Double {
+    private fun contextLift(word: Int, earlier: List<Int>): Double {
             if (word < 0) return 0.0
             var lift = 0.0
             for (other in earlier) {
@@ -231,9 +224,35 @@ internal class SpatialDecoder(val model: TypingModel) {
             }
             return lmWeight * lift
         }
-        val readings = decision.readings.mapTo(ArrayList()) { it.copy(cost = it.cost - contextLift(model.index(it.text))) }
+
+    /** Only promote a reading already offered by the spatial decoder. Competing readings
+     * must lose by the same margin as a normal correction, after sentence context. */
+    fun resolve(initial: Decision, typed: String, earlier: List<Int>): Decision {
+        val ranked = initial.readings.map {
+            it.copy(cost = it.cost - contextLift(model.index(it.text), earlier))
+        }.sortedBy { it.cost }
+        val best = ranked.first()
+        if (' ' in best.text || model.index(best.text) < 0) return initial
+        val runner = ranked.getOrNull(1)
+        if (runner != null && runner.cost - best.cost < 2.0) return initial
+        val supported = best.cost + 2.0 <= lmWeight * UNKNOWN_COST
+        // Longer words can accumulate several neighboring-key slips. A single
+        // plausible reading of those taps can also win if no letter was omitted.
+        val aligned = runner == null && typed.length == best.text.length && typed.length >= ShiftedHand.MIN_LETTERS &&
+            typed.zip(best.text).count { (a, b) -> a != b } > 1
+        return if (supported || aligned) Decision(best.text, ranked) else initial
+    }
+
+    fun alternatives(typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>, swears: Boolean,
+                     decision: Decision): List<Reading> {
+        val literal = model.index(typed)
+        if (literal < 0 && model.known(typed)) return decision.readings
+        val edits = if (decision.readings.isEmpty() && literal < 0) 2 else 1
+        val limit = lmWeight * if (literal >= 0) model.languageCost(previous, literal) else UNKNOWN_COST
+        val candidates = search(taps, 0, taps.size, edits, swears, previous, substitutions = true)
+        val readings = decision.readings.mapTo(ArrayList()) { it.copy(cost = it.cost - contextLift(model.index(it.text), earlier)) }
         for ((word, spatial) in candidates) {
-            val cost = spatial + lmWeight * model.languageCost(previous, word) - contextLift(word)
+            val cost = spatial + lmWeight * model.languageCost(previous, word) - contextLift(word, earlier)
             if (cost >= limit) continue
             val text = model.text(word)
             if (text != typed) readings.add(Reading(text, cost, model.frequencyCost(word)))
