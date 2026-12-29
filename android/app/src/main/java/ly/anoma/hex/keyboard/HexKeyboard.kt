@@ -153,6 +153,7 @@ class HexKeyboard : InputMethodService() {
                 PersonalWords.read(contentResolver, it, imported + feedback.vocabulary(it.language))
             },
             background = words,
+            candidateWorker = words,
             emoji = EmojiWords(assets, words),
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },

@@ -56,6 +56,7 @@ internal class KeyboardEngine(
     private val fastTaps: () -> FastTaps? = { null },
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
+    private val candidateWorker: Executor? = null,
     private val rememberSpelling: ((String, String) -> Unit)? = null,
 ) {
     private companion object {
@@ -548,7 +549,8 @@ internal class KeyboardEngine(
     // A key went in now: how fast it came after the last one (0 with Looser fast taps off).
     private fun keyIn(): Double = fast?.key(clock()) ?: 0.0
     private fun forgetSwipe() { swiped = null; takenBack = null }
-    private fun cancelChip() { pendingChip?.let { main?.removeCallbacks(it) }; pendingChip = null }
+    @Volatile private var stripGeneration = 0L
+    private fun cancelChip() { stripGeneration++; pendingChip?.let { main?.removeCallbacks(it) }; pendingChip = null }
     fun configureTyping(keepWord: Boolean = false) {
         val typing = typingLanguage()
         // No model of its own: English's word list still gives the keys their geometry and your personal
@@ -601,10 +603,30 @@ internal class KeyboardEngine(
             val fixes = feedback.autocorrect
             pendingChip = Runnable {
                 pendingChip = null
-                if (word === w && w.token == token) showWord(token, Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
+                if (word !== w || w.token != token) return@Runnable
+                val slots = Suggestion.withEmoji(w.strip(fixes, nearWords = true).map {
                     if (it.kind == Suggestion.Kind.Fix && feedback.blocked(w.decoder.model.language, token, it.text))
                         Suggestion(it.text, Suggestion.Kind.Word) else it
-                }.map(::shown), emojiFor(w)), typed)
+                }.map(::shown), emojiFor(w))
+                showWord(token, slots, typed)
+                val worker = candidateWorker ?: return@Runnable
+                if (!learnsTyping || exactField || secure || slots.any { it.kind == Suggestion.Kind.Emoji }) return@Runnable
+                val lookup = w.candidateTask() ?: return@Runnable
+                val generation = stripGeneration
+                worker.execute {
+                    if (generation != stripGeneration) return@execute
+                    val choices = lookup()
+                    val paint = Runnable paint@{
+                        if (generation != stripGeneration || word !== w || w.token != token || choices.isEmpty()) return@paint
+                        val fixed = slots.filter { it.kind == Suggestion.Kind.Fix }
+                        val more = choices.map { Suggestion(it, Suggestion.Kind.Word) }
+                        val available = (fixed + more + slots.filter { it.kind == Suggestion.Kind.Word })
+                            .distinctBy { it.text.lowercase() }.take(Suggestion.SLOTS)
+                        if (fixed.isEmpty() && !w.knows(token)) showWord(token, available, null)
+                        else showWord(token, listOf(typed) + available.take(2), typed)
+                    }
+                    main?.post(paint) ?: paint.run()
+                }
             }.also { main?.postDelayed(it, CHIP_PAUSE_MS) ?: it.run() }
             return
         }

@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import java.io.File
+import java.util.concurrent.Executor
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.typing.*
 import org.junit.Assert.assertEquals
@@ -34,14 +35,14 @@ class SentenceBaselineTest {
         override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
     }
 
-    private inner class Replay(learning: Boolean = false) : KeyboardTextTarget, KeyboardSurface {
+    private inner class Replay(learning: Boolean = false, worker: Executor? = null) : KeyboardTextTarget, KeyboardSurface {
         var text = ""
         var strip = emptyList<String>()
         val learned = mutableListOf<String>()
         private var now = 0L
         val engine = KeyboardEngine(this, TypingPreferences(Defaults(learning)), { Spoken.English }, { "en" },
             { SpatialDecoder(model) }, readPersonal = { PersonalWords(it, learned, emptyMap()) },
-            main = null, clock = { now }, rememberSpelling = { language, word ->
+            main = null, candidateWorker = worker, clock = { now }, rememberSpelling = { language, word ->
                 assertEquals("en", language)
                 learned.add(word)
             }, learnWord = { word, language ->
@@ -123,6 +124,27 @@ class SentenceBaselineTest {
             replay.space()
             assertEquals("$before mie ", replay.text)
         }
+    }
+
+    @Test fun missingLetterOfferLeavesSpaceAlone() {
+        val replay = Replay(worker = Executor { it.run() })
+        replay.type("She caught the ball in her", "and")
+        assertTrue("hand" in replay.strip && "and" in replay.strip)
+        replay.space()
+        assertEquals("She caught the ball in her and ", replay.text)
+    }
+
+    @Test fun delayedOffersCannotFollowTheSameWordIntoAPrivateField() {
+        var pending: Runnable? = null
+        val replay = Replay(worker = Executor { pending = it })
+        replay.type("We visited", "bll")
+        val old = checkNotNull(pending)
+        pending = null
+        replay.type("We visited", "bll", privateField = true)
+        assertEquals(null, pending)
+        val unchanged = replay.strip
+        old.run()
+        assertEquals(unchanged, replay.strip)
     }
 
     @Test fun unpromptedLearning() {

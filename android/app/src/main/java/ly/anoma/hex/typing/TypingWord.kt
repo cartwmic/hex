@@ -339,6 +339,20 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         }
         token = token.dropLast(1); decision = null
     }
+    /** Capture only the one word and dictionary indices for an asynchronous lookup. */
+    fun candidateTask(): (() -> List<String>)? {
+        val typed = token
+        if (!spatial || standIn || literalOnly || model.language != "en" || typed.length < 3 ||
+            taps.size != typed.length || typed.any { it !in 'a'..'z' } || blocked(typed) || protected() ||
+            decoder.personal?.owns(typed) == true) return null
+        val points = taps.toList()
+        val last = previous
+        val earlier = earlierWords()
+        val swears = suggestSwearWords
+        val reader = decoder
+        return { reader.stripCandidates(typed, points, last, earlier, swears) }
+    }
+
     private fun earlierWords() = before.takeLastWhile { it.isLetter() || it in " '’" }.trim().split(' ')
         .filter { it.isNotEmpty() }.dropLast(1).map { model.index(lookup(it.lowercase())) }.filter { it >= 0 }
 
