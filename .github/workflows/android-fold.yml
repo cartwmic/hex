@@ -91,9 +91,12 @@ jobs:
               check_call(["adb", "shell", *args])
           def select(package, service):
               shell("pm", "grant", package, "android.permission.RECORD_AUDIO")
+              shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
               shell("ime", "set", service)
-              shell("am", "start", "-W", "-S", "-n", package + "/ly.anoma.hex.MainActivity")
-              device(text="Try it").click()
+              editor = device(className="android.widget.EditText")
+              if not editor.wait(timeout=5):
+                  device(text="Try it").click()
+              editor.click()
               assert device(descriptionMatches="[Qq]").wait()
           def bounds(name):
               return device(description=name).info["bounds"]
@@ -114,11 +117,10 @@ jobs:
           button.click()
           assert device(text="Paste").wait()
           device(description="Done").click()
-          shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
-          shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_C")
-          shell("input", "keyevent", "KEYCODE_DPAD_RIGHT")
+          device.set_clipboard("pastecheck")
+          assert device.clipboard == "pastecheck"
           button.long_click()
-          assert device(className="android.widget.EditText", textMatches="(?i)helhel").wait()
+          assert device(className="android.widget.EditText", textMatches="(?i)helpastecheck").wait()
           assert not device(text="Paste").exists
           print("Clipboard stayed fixed, opened on tap and pasted once on hold")
           device.press("back")
@@ -127,7 +129,7 @@ jobs:
               shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity", "--es", "ly.anoma.hex.extra.page", "keyboard")
               assert device(textContains="Right thumb").wait()
           def practice():
-              device(scrollable=True).scroll.to(textContains="Test keyboard")
+              device(scrollable=True).scroll.to(className="android.widget.EditText")
               device(className="android.widget.EditText").click()
               assert device(descriptionMatches="[Qq]").wait()
           settings()
@@ -152,15 +154,13 @@ jobs:
         run: |
           adb get-state || { cat emulator.log; exit 1; }
           adb exec-out screencap -p > screen.png
-          adb shell uiautomator dump /sdcard/view.xml
-          adb pull /sdcard/view.xml
+          adb shell dumpsys input_method | grep -E 'mCurId=|mInputShown=|mCurMethodId=' || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: keyboard-evidence
           path: |
             *.png
-            view.xml
 
   typing:
     runs-on: ubuntu-latest
