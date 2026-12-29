@@ -88,6 +88,8 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
         val straightKeyCost: Double = 2.5,
         val cornerKeyCost: Double = 2.0,
         val straightAngle: Double = 20.0,
+        val traceWeight: Double = 0.0,
+        val localTurn: Boolean = false,
     ) {
         /** -ln of a point landing [squared] pitches² from a key's centre under a tight and a stray spread; 0 at the centre. */
         fun cost(squared: Double, sigma: Double, straying: Double): Double {
@@ -247,7 +249,24 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
                 else meanSquaredDistance(gesture.pointsX, gesture.pointsY, templateX, templateY)
             val shape = shapeDistance(gesture.shapeX, gesture.shapeY, templateX, templateY)
             val evidence = if (aligned) evidenceCost(vx, vy, m, gesture, p, evidenceA, evidenceB) else 0.0
-            return startCost[sequence[from]] + endCost[sequence[to - 1]] + p.locationWeight * location + p.shapeWeight * shape + evidence
+            var trace = 0.0
+            if (aligned && p.traceWeight > 0) {
+                for (i in 0 until samples) rowA[i] = 0.0
+                var a = rowA
+                var b = rowB
+                for (i in 1 until m - 1) {
+                    var best = Double.POSITIVE_INFINITY
+                    for (j in 0 until samples) {
+                        val dx = vx[i] - gesture.pointsX[j]
+                        val dy = vy[i] - gesture.pointsY[j]
+                        best = min(best, a[j] + dx * dx + dy * dy)
+                        b[j] = best
+                    }
+                    val temp = a; a = b; b = temp
+                }
+                trace = a[samples - 1] * p.traceWeight
+            }
+            return trace + startCost[sequence[from]] + endCost[sequence[to - 1]] + p.locationWeight * location + p.shapeWeight * shape + evidence
         }
         var pool = IntArray(words.size) { it }
         if (pool.size > p.prefilter) {
@@ -570,6 +589,10 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
                 val bx = kx[i + 1] - kx[i]; val by = ky[i + 1] - ky[i]
                 val la = hypot(ax, ay); val lb = hypot(bx, by)
                 if (la <= 1e-6 || lb <= 1e-6) return 0.0
+                if (p.localTurn) {
+                    val reach = min(la, lb)
+                    if (reach < 1.0) return 0.0
+                }
                 val goesStraight = (ax * bx + ay * by) / (la * lb) >= straight
                 return if (goesStraight) (if (g.timed) p.straightKeyCost else 0.0) else p.cornerKeyCost
             }

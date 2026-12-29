@@ -642,18 +642,20 @@ class NeverSuggestTest {
             .drop(1000).take(500).toList()
         val thumb = ly.anoma.hex.keyboard.ThumbWidth
         val p = SwipeDecoder.Parameters()
+        val softer = p.copy(straightKeyCost = 0.6, cornerKeyCost = 0.6)
         val options = linkedMapOf(
-            "shapes" to p.copy(lmWeight = 0.0),
-            "moreWords" to p.copy(lmWeight = 1.6),
-            "lessWords" to p.copy(lmWeight = 0.65),
-            "turns" to p.copy(straightKeyCost = 0.0, cornerKeyCost = 0.0),
-            "elastic" to p.copy(band = 0.23),
-            "wide" to p.copy(maxStartKeys = 10, maxEndKeys = 12, nearRadius = 2.0),
-            "ends" to p.copy(startSigma = 0.48, endSigma = 0.48),
-            "location" to p.copy(locationWeight = 12.0),
-            "shape" to p.copy(shapeWeight = 0.0)
+            "soft" to softer,
+            "adjacent" to p.copy(localTurn = true),
+            "guard" to p.copy(evidenceGuard = 0.4, evidenceSpacing = 0.5),
+            "softGuard" to softer.copy(evidenceGuard = 0.4, evidenceSpacing = 0.5),
+            "straight" to p.copy(straightKeyCost = 0.0),
+            "corner" to p.copy(cornerKeyCost = 0.0),
+            "align" to softer.copy(traceWeight = 3.0),
+            "alignOnly" to p.copy(traceWeight = 3.0),
+            "lessPenalty" to p.copy(straightKeyCost = 0.0, cornerKeyCost = 0.0),
+            "softBoost" to softer.copy(lmWeight = 1.35)
         ).mapValues { SwipeReader(SpatialDecoder(model), it.value).also { r -> r.prepare(false) } }
-        for (arc in listOf(false, true)) for (width in listOf(400, 300, 250, 200)) {
+        for (arc in listOf(false, true)) for (width in listOf(250, 200)) {
             val pitch = width / 10.0
             val layout = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(p.x * pitch / grid.pitchX, p.y) }, pitch, grid.pitchY)
             val adjusted = thumb.swipeGrid(layout, 1f, width < 400)
@@ -668,7 +670,7 @@ class NeverSuggestTest {
                 val original = choices(layout).firstOrNull()
                 val (x, y, t) = swipe(word, layout, step = 5.0, pauses = emptySet())
                 val clean = reader.ranked(reader.decode(x, y, t, x.size, adjusted, null, 8).candidates).firstOrNull()
-                val variants = if (width == 200) options.map { (k, r) -> k + "=" + choices(adjusted, r).firstOrNull() }.joinToString(" ") else ""
+                val variants = if (width <= 250) options.map { (k, r) -> k + "=" + choices(adjusted, r).firstOrNull() }.joinToString(" ") else ""
                 println("Trace $arc $width $word $original $clean ${got.firstOrNull()} ${got.indexOf(word)} $variants")
             }
         }
