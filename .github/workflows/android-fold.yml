@@ -126,9 +126,16 @@ jobs:
           def trial(label):
               editor = device(className="android.widget.EditText")
               centers = {}
+              top = device(descriptionMatches="[Qq]").info["bounds"]["top"]
               for letter in "abcdefghijklmnopqrstuvwxyz":
-                  key = device(descriptionMatches=f"[{letter.upper()}{letter}]").info["bounds"]
+                  nodes = device(descriptionMatches=f"[{letter.upper()}{letter}]")
+                  keys = [node.info["bounds"] for node in nodes]
+                  print("Bounds", label, letter, keys, flush=True)
+                  key, = [k for k in keys if k["top"] >= top and k["left"] >= 370]
                   centers[letter] = ((key["left"]+key["right"])/2, (key["top"]+key["bottom"])/2)
+              for row in ("qwertyuiop","asdfghjkl","zxcvbnm"):
+                  for a,b in zip(row,row[1:]):
+                      assert 30 < centers[b][0]-centers[a][0] < 40 and centers[b][1]==centers[a][1], (a,b,centers)
               rng = random.Random(22003)
               words = "hello world easy friend around school market flask words picture house dinner message orange almost before home parking morning train answer tomorrow enough project together please water follow during bright winter small place later when start nice power beach stop".split()
               hits = 0
