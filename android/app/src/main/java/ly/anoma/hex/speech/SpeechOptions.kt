@@ -308,7 +308,12 @@ internal class SpeechPreferences(private val context: Context) {
             val file = prefs.getString("localModel", null)
             return ModelStore.localModels.keys.find { it.fileName == file } ?: ModelStore.small
         }
-        set(value) { prefs.edit().putString("localModel", value.fileName).apply() }
+        set(value) {
+            LocalSample.cancel()
+            if (localModel == value) return
+            prefs.edit().putString("localModel", value.fileName).apply()
+            Whisper.selection(true)
+        }
     fun options(nextEnglish: Boolean?): SpeechOptions {
         val translated = translation && translatable && (nextEnglish ?: true)
         // A translated dictation is English the model wrote: nothing learned applies to it, and it hints nothing.

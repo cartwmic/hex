@@ -1030,6 +1030,8 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     val app = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val running by LocalSample.running.collectAsState()
+    val results by LocalSample.results.collectAsState()
+    DisposableEffect(Unit) { onDispose { LocalSample.cancel() } }
     Entry("On this phone", "Small was fastest. Turbo made the fewest English errors and Large v3 the fewest overall on synthetic speech. Translation uses the original model. Time each download with a built-in clip. No microphone or server needed.", noteLines = Int.MAX_VALUE)
     for ((store, name) in ModelStore.localModels) {
         Rule()
@@ -1039,17 +1041,23 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
             val active = selected == store
             Entry(title, if (active) "Selected for local dictation" else null,
                 if (active) "✓" else "Use", { select(store) }, titleLines = 2)
-            var result by rememberSaveable(store.fileName) { mutableStateOf<String?>(null) }
-            Entry(if (running == store) "Timing $name…" else "Time $name", result ?: "Excludes model loading.",
-                "", if (running != null) null else ({
-                    scope.launch {
-                        result = withContext(Dispatchers.Default) {
-                            LocalSample.run(app, store)?.let {
-                                "%.1f seconds for 10 seconds of speech".format(it.wallMs / 1000.0)
-                            } ?: "Couldn’t time this model. Check available memory and try again."
-                        }
+            if (running == store) {
+                var elapsed by remember { mutableLongStateOf(0L) }
+                LaunchedEffect(store) {
+                    val start = android.os.SystemClock.elapsedRealtime()
+                    while (true) {
+                        kotlinx.coroutines.delay(1000)
+                        elapsed = (android.os.SystemClock.elapsedRealtime() - start) / 1000
                     }
+                }
+                Entry("Timing $name · ${elapsed}s", "Dictating or leaving this page cancels timing.",
+                    "Cancel", { LocalSample.cancel() }, titleLines = 2, noteLines = 3)
+            } else {
+                Entry("Time $name", results[store] ?: "Excludes model loading.", "", if (running != null) null else ({
+                    scope.launch(Dispatchers.Default) { LocalSample.run(app, store) }
+                    Unit
                 }), titleLines = 2, noteLines = 4)
+            }
             if (store != ModelStore.small) Entry("Remove $name", action = if (running == store) null else ({
                 if (active) select(ModelStore.small)
                 store.delete(app)

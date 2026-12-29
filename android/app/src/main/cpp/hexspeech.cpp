@@ -96,13 +96,17 @@ Java_ly_anoma_hex_speech_Whisper_free(JNIEnv *, jobject, jlong ctx) {
     } catch (...) {}
 }
 
-// The dictation the person discarded (✕, or Home's Cancel), by MicCapture's job number. whisper.cpp asks after each
-// encoder pass and each decoded token, so its decode ends within one of those and the next dictation's load and
-// decode no longer wait for the whole abandoned one. Set from any thread, outside the model's lock.
 static std::atomic<jlong> abandoned{0};
+static std::atomic<jlong> cancelledSample{0};
+static std::atomic<jlong> selection{0};
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_ly_anoma_hex_speech_Whisper_selection(JNIEnv *, jobject, jboolean change) {
+    return change ? ++selection : selection.load();
+}
 
 extern "C" JNIEXPORT void JNICALL
-Java_ly_anoma_hex_speech_Whisper_abort(JNIEnv *, jobject, jlong job) { abandoned.store(job); }
+Java_ly_anoma_hex_speech_Whisper_abort(JNIEnv *, jobject, jlong job) { (job < 0 ? cancelledSample : abandoned).store(job); }
 
 // A bit per core in [set].
 static jlong core_bits(const cpu_set_t &set) {
@@ -328,7 +332,7 @@ Java_ly_anoma_hex_speech_Whisper_language(JNIEnv *env, jobject) {
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboolean small, jshortArray samples,
                                          jint count, jint threads, jstring language, jboolean translate, jstring prompt,
-                                         jlong job) {
+                                         jlong job, jlong version) {
     try {
     auto ctx = reinterpret_cast<whisper_context *>(handle);
     if (!ctx || !samples || count < 1 || count > env->GetArrayLength(samples)) return nullptr;
@@ -391,8 +395,14 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
     params.greedy.best_of = 1;
     params.temperature = -0.8f;
     params.temperature_inc = 1.0f;
-    params.abort_callback = [](void *mine) { return abandoned.load() == *static_cast<const jlong *>(mine); };
-    params.abort_callback_user_data = &job;
+    struct Request { jlong id, version; } request{job, version};
+    params.abort_callback = [](void *mine) {
+        const auto & r = *static_cast<Request *>(mine);
+        return (r.id < 0 ? cancelledSample : abandoned).load() == r.id ||
+               (r.version >= 0 && r.version != selection.load());
+    };
+    params.abort_callback_user_data = &request;
+    if (params.abort_callback(&request)) return nullptr;
     params.no_context = true;
     // Audio longer than Whisper's 30 s window is decoded with timestamps, as Whisper decodes long audio: each window
     // then ends at the last sentence it finished, and the next starts there. Without them whisper.cpp moves on a
@@ -422,6 +432,7 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
         }
     }
     const auto listen = [&](whisper_state *s) {
+        hex_whisper_state_set_abort(s, params.abort_callback, &request);
         if (!ids.empty()) hex_whisper_state_set_languages(s, ids.data(), of.data(), static_cast<int>(ids.size()),
                                                           count < 4 * 16000 ? 0.99f : 0.95f, translate ? whisper_lang_id("es") : -1);
     };
@@ -455,8 +466,6 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
             if (mask) sched_setaffinity(0, sizeof(*mine), mine);
         }
     } restore{pool, mask, &mine, attach};
-    // The pool outlives the state, which never frees it. A decode stopped by abort ends between graphs, so the pool is
-    // idle and the next graph resets its abort flag.
     if (attach) hex_whisper_state_set_threadpool(state.get(), pool);
 #ifndef NDEBUG
     const auto started = std::chrono::steady_clock::now();

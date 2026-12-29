@@ -35,8 +35,12 @@ internal interface Recognizer {
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
 internal class LocalSpeech(private val app: Context) : Recognizer {
-    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, engineFor(options), options.translate)
+    override fun prepare(options: SpeechOptions): Boolean {
+        LocalSample.cancel()
+        return SpeechModel.prepare(app, engineFor(options), options.translate)
+    }
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
+        LocalSample.cancel()
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
             decoded.choice?.takeIf { it.probabilities != null }?.language)
@@ -193,12 +197,16 @@ internal object SpeechModel {
     }
 
     private fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
+        val version = Whisper.selection(false)
         val model = load(app, translate = translate)
         ensurePool()
         decodeStarts()
         // whisper.cpp's timings belong to this decode only once one ran; with no model they are an earlier one's.
         if (handle != 0L) whisperRan = true
-        var bytes = if (handle != 0L) Whisper.decode(handle, model == ModelStore.small, pcm, count, threads, language, translate, prompt, job) else null
+        var bytes = if (handle != 0L) Whisper.decode(handle, model == ModelStore.small, pcm, count, threads, language, translate, prompt, job,
+            if (translate) -1L else version) else null
+        if (!translate && abandoned != job && version != Whisper.selection(false))
+            return decodeStandard(app, pcm, count, language, translate, prompt, job)
         // Keep a verified download after a transient decode failure. Retry once with the smaller model.
         if (bytes == null && model != null && abandoned != job) {
             unload()
@@ -222,6 +230,7 @@ internal object SpeechModel {
      * pinned or not, outlives the run, and dictation makes its own pool again on its own thread when it next starts. */
     @Synchronized fun measure(app: Context, pcm: ShortArray, threads: Int, pool: Int, mask: Long, job: Long,
                               requested: ModelStore? = null): Measured? {
+        if (requested != null && LocalSample.cancelled(job)) return null
         val model = load(app, requested)
         if (handle == 0L || (requested != null && model != requested)) { keep(); return null }
         try {
@@ -359,7 +368,8 @@ internal object Whisper {
     external fun load(assets: AssetManager, file: String?): Long
     external fun free(handle: Long)
     external fun decode(handle: Long, small: Boolean, pcm: ShortArray, count: Int, threads: Int,
-                        language: String, translate: Boolean, prompt: String?, job: Long): ByteArray?
+                        language: String, translate: Boolean, prompt: String?, job: Long, version: Long = -1L): ByteArray?
+    external fun selection(change: Boolean): Long
     external fun abort(job: Long)
     /** The last decode's timings, for Labs › Diagnostics (hexspeech.cpp says what each is). */
     external fun timings(): LongArray?
@@ -382,21 +392,48 @@ internal object Whisper {
 internal object LocalSample {
     private val current = kotlinx.coroutines.flow.MutableStateFlow<ModelStore?>(null)
     val running: kotlinx.coroutines.flow.StateFlow<ModelStore?> = current
+    private val messages = kotlinx.coroutines.flow.MutableStateFlow<Map<ModelStore, String>>(emptyMap())
+    val results: kotlinx.coroutines.flow.StateFlow<Map<ModelStore, String>> = messages
+    private var job = Long.MIN_VALUE
+    private var stopped = false
+
+    @Synchronized fun cancel() {
+        if (current.value == null || stopped) return
+        stopped = true
+        Whisper.abort(job)
+    }
+
+    @Synchronized fun cancelled(id: Long) = id == job && stopped
 
     fun run(app: Context, store: ModelStore): SpeechModel.Measured? {
-        if (!current.compareAndSet(null, store)) return null
+        val id = synchronized(this) {
+            if (current.value != null) return null
+            stopped = false
+            current.value = store
+            ++job
+        }
+        var result: SpeechModel.Measured? = null
         try {
             val clip = app.assets.open("speed-test.wav").use { it.readBytes() }
             val samples = ly.anoma.hex.diagnostics.wavSamples(clip) ?: return null
             if (samples.size < 160_000) return null
-            return SpeechModel.measure(app, samples.copyOf(160_000), SpeechModel.threads, SpeechModel.threads,
-                SpeechModel.poolMask, Long.MIN_VALUE, store)?.takeIf { it.text.isNotBlank() }
+            result = SpeechModel.measure(app, samples.copyOf(160_000), SpeechModel.threads, SpeechModel.threads,
+                SpeechModel.poolMask, id, store)?.takeIf { it.text.isNotBlank() && !cancelled(id) }
+            return result
         } catch (_: Exception) {
             return null
         } catch (_: UnsatisfiedLinkError) {
             return null
         } finally {
-            current.value = null
+            synchronized(this) {
+                val message = when {
+                    stopped -> "Timing cancelled."
+                    result == null -> "Couldn’t time this model. Check available memory and try again."
+                    else -> "%.1f seconds for 10 seconds of speech".format(result.wallMs / 1000.0)
+                }
+                messages.value = messages.value + (store to message)
+                current.value = null
+            }
         }
     }
 }

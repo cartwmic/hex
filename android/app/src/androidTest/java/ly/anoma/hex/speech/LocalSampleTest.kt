@@ -23,21 +23,43 @@ class LocalSampleTest {
             return android.os.SystemClock.elapsedRealtime() - start
         }
         val idle = prepare()
-        val task = java.util.concurrent.FutureTask { LocalSample.run(context, store) }
-        Thread(task).start()
-        while (LocalSample.running.value == null && !task.isDone) Thread.yield()
-        Thread.sleep(1500)
-        preferences.localModel = ModelStore.small
-        val busy = prepare()
-        val finished = task.isDone
-        val result = checkNotNull(task.get())
-        android.util.Log.i("ModelProbe", "model=$name idleMs=$idle busyMs=$busy timingMs=${result.wallMs} finished=$finished")
-        assertTrue(result.downloaded && result.wallMs > 0 && result.text.isNotBlank())
-        assertSame(before, preferences.localModel)
-        assertNull(LocalSample.running.value)
         try {
             preferences.localModel = store
             assertSame(store, SpeechPreferences(context).localModel)
+            prepare()
+            val task = java.util.concurrent.FutureTask { LocalSample.run(context, store) }
+            Thread(task).start()
+            while (LocalSample.running.value == null && !task.isDone) Thread.yield()
+            Thread.sleep(1500)
+            assertFalse(task.isDone)
+            val start = android.os.SystemClock.elapsedRealtime()
+            preferences.localModel = ModelStore.small
+            prepare()
+            val busy = android.os.SystemClock.elapsedRealtime() - start
+            assertNull(task.get())
+            assertEquals("Timing cancelled.", LocalSample.results.value[store])
+            assertNull(LocalSample.running.value)
+            android.util.Log.i("ModelProbe", "model=$name idleMs=$idle busyMs=$busy")
+            if (store == ModelStore.small) {
+                val result = checkNotNull(LocalSample.run(context, store))
+                assertTrue(result.downloaded && result.wallMs > 0 && result.text.isNotBlank())
+                assertTrue(LocalSample.results.value[store]!!.contains("seconds"))
+            } else {
+                preferences.localModel = store
+                prepare()
+                val pcm = context.assets.open("speed-test.wav").use {
+                    checkNotNull(ly.anoma.hex.diagnostics.wavSamples(it.readBytes())).copyOf(48000)
+                }
+                val dictation = java.util.concurrent.FutureTask { speech.decode(pcm, pcm.size, options, 42L) }
+                Thread(dictation).start()
+                Thread.sleep(1500)
+                assertFalse(dictation.isDone)
+                val switch = android.os.SystemClock.elapsedRealtime()
+                preferences.localModel = ModelStore.small
+                assertFalse(dictation.get().text.isNullOrBlank())
+                val elapsed = android.os.SystemClock.elapsedRealtime() - switch
+                android.util.Log.i("ModelProbe", "model=$name switchedAndTranscribedMs=$elapsed")
+            }
         } finally {
             preferences.localModel = before
         }
