@@ -203,7 +203,9 @@ internal object SpeechModel {
         if (bytes == null && model != null && abandoned != job) {
             unload()
             model.delete(app)
-            if (open(app, null)) { whisperRan = true; bytes = Whisper.decode(handle, false, pcm, count, threads, language, translate, prompt, job) }
+            if (model == ModelStore.turbo) SpeechPreferences(app).turbo = false
+            val fallback = load(app)
+            if (handle != 0L) { whisperRan = true; bytes = Whisper.decode(handle, fallback == ModelStore.small, pcm, count, threads, language, translate, prompt, job) }
         }
         return bytes?.decodeToString()?.trim()
     }
@@ -265,7 +267,7 @@ internal object SpeechModel {
         val preferences = SpeechPreferences(app)
         val model = if (preferences.turbo) ModelStore.turbo else ModelStore.small
         val installed = model.installed(app)?.absolutePath
-        if (handle != 0L && loaded == (installed ?: "") && installed != null) return model
+        if (handle != 0L && installed != null && loaded == installed) return model
         if (handle != 0L && loaded == "" && installed == null && !preferences.turbo) return null
         unload(); freeEnglish()
         val path = model.verified(app)?.absolutePath
