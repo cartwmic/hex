@@ -640,11 +640,19 @@ class NeverSuggestTest {
         val p = SwipeDecoder.Parameters()
         val options = linkedMapOf(
             "now" to p,
-            "adjacent" to p.copy(localTurn = true),
-            "soft" to p.copy(straightKeyCost = 0.6, cornerKeyCost = 0.6),
-            "none" to p.copy(straightKeyCost = 0.0, cornerKeyCost = 0.0)
+            "boost" to p.copy(lmWeight = 1.6),
+            "strong" to p.copy(lmWeight = 2.1),
+            "prior" to p.copy(lmWeight = 1.3),
+            "softBoost" to p.copy(lmWeight = 1.6, straightKeyCost = 0.6, cornerKeyCost = 0.6),
+            "space" to p.copy(evidenceSpacing = 0.5, evidenceGuard = 0.4),
+            "end" to p.copy(endSigma = 0.55, startSigma = 0.45),
+            "align" to p.copy(traceWeight = 3.0),
+            "lessShape" to p.copy(shapeWeight = 12.0),
+            "lessLocation" to p.copy(locationWeight = 14.0),
+            "offset" to p.copy(),
+            "turn" to p.copy(evidenceSigma = 0.5)
         ).mapValues { SwipeReader(SpatialDecoder(model), it.value).also { r -> r.prepare(false) } }
-        for (width in listOf(400, 300, 250, 200)) {
+        for (width in listOf(250, 200)) {
             val pitch = (width - 3.8) / 10
             val layout = KeyGrid(grid.centres.mapValues { (_, p) ->
                 KeyPoint((p.x - 3.5) * pitch / grid.pitchX, (p.y - 38.5) * 58.9 / grid.pitchY)
@@ -660,7 +668,8 @@ class NeverSuggestTest {
                     val ys = DoubleArray(points.size) { points[it][1] * 58.9 }
                     val ts = DoubleArray(points.size) { points[it][2] }
                     val got = options.map { (k, r) ->
-                        val result = r.ranked(r.decode(xs, ys, ts, xs.size, adjusted, previous, 8).candidates)
+                        val x = if (k == "offset") DoubleArray(xs.size) { xs[it] - (width - xs[it]) * 0.04 } else xs
+                        val result = r.ranked(r.decode(x, ys, ts, xs.size, adjusted, previous, 8).candidates)
                         k + "=" + result.indexOf(word)
                     }.joinToString(" ")
                     println("Replay $width ${cols[0]} ${cols[1]} ${word.length} $got")
