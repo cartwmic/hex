@@ -646,6 +646,7 @@ class NeverSuggestTest {
             val layout = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(p.x * pitch / grid.pitchX, p.y) }, pitch, grid.pitchY)
             val adjusted = thumb.swipeGrid(layout, 1f, width < 400)
             assertSame(layout, thumb.swipeGrid(layout, 1f, false))
+            val published = KeyGrid(adjusted.centres, adjusted.pitchX, adjusted.pitchY)
             val random = java.util.Random(712)
             var before = 0
             var after = 0
@@ -655,7 +656,7 @@ class NeverSuggestTest {
                 }, pitch, grid.pitchY)
                 val (xs, ys, ts) = swipe(word, noisy, step = 5.0, pauses = emptySet())
                 fun first(keys: KeyGrid) = reader.ranked(reader.decode(xs, ys, ts, xs.size, keys, null, 8).candidates).firstOrNull()
-                if (first(layout) == word) before++
+                if (first(published) == word) before++
                 if (first(adjusted) == word) after++
             }
             println("SwipeProbe width=$width before=$before after=$after total=${words.size}")

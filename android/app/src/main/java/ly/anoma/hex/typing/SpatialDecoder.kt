@@ -14,7 +14,8 @@ internal data class KeyRect(val left: Double, val top: Double, val right: Double
  * keyboard draws them; [bottomY] stays the drawn bottom row's when Adaptive touch moves the centres. */
 internal class KeyGrid @JvmOverloads constructor(val centres: Map<Char, KeyPoint>, val pitchX: Double, val pitchY: Double,
                                                  val space: KeyRect? = null, val plane: TouchPlane? = null,
-                                                 val bottomY: Double = centres.values.maxOf { it.y }) {
+                                                 val bottomY: Double = centres.values.maxOf { it.y },
+                                                 val thumbSwipe: Boolean = false) {
     /** How far a tap strays sideways from its key's centre, one standard deviation. */
     val spreadX get() = pitchX * .29
     // R1's reference pitch is 39.5 × 56. Keep its vertical spread and its 6-nat split

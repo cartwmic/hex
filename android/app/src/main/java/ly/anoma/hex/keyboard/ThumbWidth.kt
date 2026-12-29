@@ -11,7 +11,7 @@ internal object ThumbWidth {
         if (!oneHanded) return grid
         val reference = MAX * density / 10.0
         if (grid.pitchX >= reference) return grid
-        return KeyGrid(grid.centres, (reference + grid.pitchX) / 2, grid.pitchY)
+        return KeyGrid(grid.centres, (reference + grid.pitchX) / 2, grid.pitchY, thumbSwipe = true)
     }
 
     fun margin(available: Int, density: Float, width: Int, enabled: Boolean): Int =

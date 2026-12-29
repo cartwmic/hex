@@ -155,11 +155,14 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
     /** The model's words that [extra] also has, read only as extra words. */
     @Volatile private var extraIndices: Set<Int> = emptySet()
 
+    private val thumbParameters = parameters.copy(evidenceGuard = 0.4, evidenceSpacing = 0.5)
+
     /** The likeliest words for a swipe along the points ([xs], [ys], the first [count], in [grid]'s
      * coordinates), best first; empty when it can't be read as one. [times] (seconds, each point's) show
      * where the finger paused; without them only its turns count. [previous] is the word before, lowercase. */
     fun read(xs: DoubleArray, ys: DoubleArray, times: DoubleArray?, count: Int, grid: KeyGrid, previous: String?, limit: Int = 4): Reading {
-        val p = parameters
+        val thumb = grid.thumbSwipe && model.language == "en"
+        val p = if (thumb) thumbParameters else parameters
         val none = Reading(emptyList(), 0)
         if (grid.pitchX <= 0 || grid.pitchY <= 0 || count < 2 || limit <= 0 || p.samples < 4) return none
         val keys = Keys(grid)
@@ -239,14 +242,24 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
         val rowA = DoubleArray(samples); val rowB = DoubleArray(samples)
         val evidenceA = DoubleArray(gesture.evidenceCount + 1); val evidenceB = DoubleArray(gesture.evidenceCount + 1)
         val band = max(1, (p.band * samples).toInt())
+        val meanX = if (thumb) gesture.pointsX.average() else 0.0
+        val meanY = if (thumb) gesture.pointsY.average() else 0.0
         fun spatial(c: Int, aligned: Boolean): Double {
             val from = offsets[c]; val to = offsets[c + 1]; val m = to - from
             for (v in from until to) { val k = sequence[v]; vx[v - from] = keys.x[k]; vy[v - from] = keys.y[k] }
             resample(vx, vy, m, lengths[c], templateX, templateY)
+            if (thumb) {
+                val dx = (meanX - templateX.average()) / 2
+                val dy = (meanY - templateY.average()) / 2
+                for (i in 0 until samples) {
+                    templateX[i] += dx
+                    templateY[i] += dy
+                }
+            }
             val location = if (aligned) warpedDistance(gesture.pointsX, gesture.pointsY, templateX, templateY, band, rowA, rowB)
                 else meanSquaredDistance(gesture.pointsX, gesture.pointsY, templateX, templateY)
             val shape = shapeDistance(gesture.shapeX, gesture.shapeY, templateX, templateY)
-            val evidence = if (aligned) evidenceCost(vx, vy, m, gesture, p, evidenceA, evidenceB) else 0.0
+            val evidence = if (aligned) evidenceCost(vx, vy, m, gesture, p, thumb, evidenceA, evidenceB) else 0.0
             return startCost[sequence[from]] + endCost[sequence[to - 1]] + p.locationWeight * location + p.shapeWeight * shape + evidence
         }
         var pool = IntArray(words.size) { it }
@@ -322,11 +335,13 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
         fun last(code: Int) = if (secondKey[code] >= 0) secondKey[code] else firstKey[code]
     }
 
+    private class Evidence(val x: DoubleArray, val y: DoubleArray, val strength: DoubleArray, val pause: Double)
+
     /** The finger's path in pitches without repeated points, resampled, its shape, and where it turned or paused. */
     private class Gesture(val rawX: DoubleArray, val rawY: DoubleArray, val rawCount: Int, val length: Double,
                           val pointsX: DoubleArray, val pointsY: DoubleArray, val shapeX: DoubleArray, val shapeY: DoubleArray,
-                          val evidenceX: DoubleArray, val evidenceY: DoubleArray, val strength: DoubleArray, val timed: Boolean) {
-        val evidenceCount get() = strength.size
+                          val evidence: Evidence, val timed: Boolean) {
+        val evidenceCount get() = evidence.strength.size
         companion object {
             fun of(xs: DoubleArray, ys: DoubleArray, times: DoubleArray?, count: Int, pitchX: Double, pitchY: Double, p: Parameters): Gesture? {
                 val t = times?.takeIf { it.size >= count }
@@ -350,7 +365,7 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
                 val (sx, sy) = normalized(px, py)
                 val timed = t != null && stamps[n - 1] - stamps[0] > 0.02
                 val evidence = evidence(rawX, rawY, n, if (timed) stamps else null, length, p)
-                return Gesture(rawX, rawY, n, length, px, py, sx, sy, evidence[0], evidence[1], evidence[2], timed)
+                return Gesture(rawX, rawY, n, length, px, py, sx, sy, evidence, timed)
             }
         }
     }
@@ -493,8 +508,9 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
          * [Parameters.evidenceStep] pitches; a point scores by how sharply the path turns there and how long the
          * finger took over it against the rest of the swipe; the strongest at least [Parameters.evidenceSpacing]
          * apart, away from the ends, count. */
-        private fun evidence(rawX: DoubleArray, rawY: DoubleArray, rawCount: Int, times: DoubleArray?, length: Double, p: Parameters): Array<DoubleArray> {
-            val none = arrayOf(DoubleArray(0), DoubleArray(0), DoubleArray(0))
+        private fun evidence(rawX: DoubleArray, rawY: DoubleArray, rawCount: Int, times: DoubleArray?, length: Double, p: Parameters): Evidence {
+            val none = Evidence(DoubleArray(0), DoubleArray(0), DoubleArray(0), 0.0)
+            var pause = 0.0
             val count = (length / p.evidenceStep).toInt() + 1
             if (count < 5) return none
             val px = DoubleArray(count); val py = DoubleArray(count)
@@ -537,6 +553,7 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
                     val from = ln(p.dwellFrom); val full = ln(p.dwellFull)
                     for (i in guard until count - guard) if (perPitch[i] > 0) {
                         val dwell = ((ln(perPitch[i] / median) - from) / (full - from)).coerceIn(0.0, 1.0)
+                        pause = max(pause, dwell)
                         score[i] = max(score[i], dwell)
                     }
                 }
@@ -548,8 +565,8 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
             val taken = ArrayList<Int>()
             for (i in order) if (taken.all { abs(it - i) >= spacing }) taken.add(i)
             taken.sort()
-            return arrayOf(DoubleArray(taken.size) { px[taken[it]] }, DoubleArray(taken.size) { py[taken[it]] },
-                DoubleArray(taken.size) { score[taken[it]] })
+            return Evidence(DoubleArray(taken.size) { px[taken[it]] }, DoubleArray(taken.size) { py[taken[it]] },
+                DoubleArray(taken.size) { score[taken[it]] }, pause)
         }
 
         /** Nats for how well a word's keys (the first [m] of [kx], [ky], in pitches) account for the path's
@@ -557,7 +574,7 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
          * pause no key accounts for costs by its strength, and a key with none costs [Parameters.cornerKeyCost]
          * where the word turns, [Parameters.straightKeyCost] where it goes straight on (when the path has
          * times). The first and last keys cost nothing without one. */
-        private fun evidenceCost(kx: DoubleArray, ky: DoubleArray, m: Int, g: Gesture, p: Parameters,
+        private fun evidenceCost(kx: DoubleArray, ky: DoubleArray, m: Int, g: Gesture, p: Parameters, thumb: Boolean,
                                  rowA: DoubleArray, rowB: DoubleArray): Double {
             val n = g.evidenceCount
             if (m < 2) return 0.0
@@ -571,14 +588,16 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
                 val la = hypot(ax, ay); val lb = hypot(bx, by)
                 if (la <= 1e-6 || lb <= 1e-6) return 0.0
                 val goesStraight = (ax * bx + ay * by) / (la * lb) >= straight
-                return if (goesStraight) (if (g.timed) p.straightKeyCost else 0.0) else p.cornerKeyCost
+                if (!goesStraight) return p.cornerKeyCost
+                if (!g.timed) return 0.0
+                return if (thumb) p.straightKeyCost * g.evidence.pause else p.straightKeyCost
             }
             fun accounts(i: Int, j: Int): Double {
-                val dx = kx[i] - g.evidenceX[j]; val dy = ky[i] - g.evidenceY[j]
+                val dx = kx[i] - g.evidence.x[j]; val dy = ky[i] - g.evidence.y[j]
                 val d = dx * dx + dy * dy
                 return if (d <= reach) d / spread else Double.POSITIVE_INFINITY
             }
-            fun unexplained(j: Int) = p.unexplainedCost * g.strength[j]
+            fun unexplained(j: Int) = p.unexplainedCost * g.evidence.strength[j]
             // Row i: keys 0..i placed; column j: the first j turns and pauses read.
             var prev = rowA; var cur = rowB
             prev[0] = 0.0
