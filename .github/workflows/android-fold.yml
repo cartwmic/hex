@@ -42,14 +42,25 @@ jobs:
     needs: keyboard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
       - run: |
-          sudo chmod 666 /dev/kvm
+          set -eo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           image='system-images;android-35;google_apis;x86_64'
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$image" emulator
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$image" emulator platform-tools
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n fold -k "$image"
-          "$ANDROID_HOME/emulator/emulator" @fold -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect &
-          adb wait-for-device
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx fold
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" @fold -no-window -no-audio -no-boot-anim -gpu swiftshader > emulator.log 2>&1 &
+          emulator=$!
+          until adb get-state 2>/dev/null | grep -q device; do
+            kill -0 "$emulator" || { cat emulator.log; exit 1; }
+            sleep 2
+          done
           until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
@@ -66,6 +77,90 @@ jobs:
             adb shell ime set "$service"
             adb shell settings get secure default_input_method | grep -Fx "$service"
           done
+      - name: Exercise installed keyboards
+        run: |
+          python3 -m pip install 'uiautomator2==3.3.3'
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell wm size 1080x2340
+          adb shell wm density 420
+          python3 - <<'PY'
+          import uiautomator2 as ui
+          from subprocess import check_call
+          device = ui.connect()
+          def shell(*args):
+              check_call(["adb", "shell", *args])
+          def select(package, service):
+              shell("pm", "grant", package, "android.permission.RECORD_AUDIO")
+              shell("ime", "set", service)
+              shell("am", "start", "-W", "-S", "-n", package + "/ly.anoma.hex.MainActivity")
+              device(text="Try it").click()
+              assert device(descriptionMatches="[Qq]").wait()
+          def bounds(name):
+              return device(description=name).info["bounds"]
+          def enter(word):
+              for letter in word:
+                  device(descriptionMatches=f"[{letter.upper()}{letter}]").click()
+              assert device(className="android.widget.EditText", textMatches="(?i)" + word).wait()
+          select("ly.anoma.hex", "ly.anoma.hex/.keyboard.HexKeyboard")
+          enter("hel")
+          print("Original entered hel")
+          package = "ly.anoma.hex.fold"
+          select(package, package + "/ly.anoma.hex.keyboard.HexKeyboard")
+          button = device(description="Clipboard")
+          first = bounds("Clipboard")
+          enter("hel")
+          assert first == bounds("Clipboard")
+          device.screenshot("suggestions.png")
+          button.click()
+          assert device(text="Paste").wait()
+          device(description="Done").click()
+          shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+          shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_C")
+          shell("input", "keyevent", "KEYCODE_DPAD_RIGHT")
+          button.long_click()
+          assert device(className="android.widget.EditText", textMatches="(?i)helhel").wait()
+          assert not device(text="Paste").exists
+          print("Clipboard stayed fixed, opened on tap and pasted once on hold")
+          device.press("back")
+          device(text="Done").click()
+          def settings():
+              shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity", "--es", "ly.anoma.hex.extra.page", "keyboard")
+              assert device(textContains="Right thumb").wait()
+          def practice():
+              device(scrollable=True).scroll.to(textContains="Test keyboard")
+              device(className="android.widget.EditText").click()
+              assert device(descriptionMatches="[Qq]").wait()
+          settings()
+          device(textContains="Right thumb").click()
+          assert device(textContains="300 dp").wait()
+          device(textContains="Split keyboard when unfolded").click()
+          practice()
+          left = device(descriptionMatches="[Qq]").info["bounds"]["left"]
+          assert left > 0, left
+          device.screenshot("thumb.png")
+          enter("hel")
+          device.press("back")
+          shell("wm", "size", "2160x2340")
+          settings()
+          practice()
+          assert device(descriptionMatches="[Gg]").count == 2
+          device.screenshot("split.png")
+          print("Right thumb on cover and split on wide display")
+          PY
+      - name: Save emulator evidence
+        if: always()
+        run: |
+          adb get-state || { cat emulator.log; exit 1; }
+          adb exec-out screencap -p > screen.png
+          adb shell uiautomator dump /sdcard/view.xml
+          adb pull /sdcard/view.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: keyboard-evidence
+          path: |
+            *.png
+            view.xml
 
   typing:
     runs-on: ubuntu-latest
