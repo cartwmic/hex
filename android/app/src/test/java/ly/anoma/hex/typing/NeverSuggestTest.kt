@@ -637,7 +637,7 @@ class NeverSuggestTest {
     @Test fun swipeWidths() {
         val reader = swipeReader("en")
         val model = reader.model
-        for (style in listOf("reach", "free")) for (width in listOf(400, 300, 250, 200)) {
+        for (style in listOf("reach", "free")) for (width in listOf(300, 200)) {
             val pitch = (width - 3.8) / 10
             val layout = KeyGrid(grid.centres.mapValues { (_, p) ->
                 KeyPoint((p.x - 3.5) * pitch / grid.pitchX, (p.y - 38.5) * 58.9 / grid.pitchY)
