@@ -109,10 +109,13 @@ jobs:
           def settings():
               if device(text="Dictate").wait(timeout=3):
                   device(text="Keyboard").click()
-              device(scrollable=True).scroll.toBeginning()
+              if not device(text="Right thumb").wait(timeout=2):
+                  device.swipe_ext("down", scale=0.9)
               assert device(textContains="Right thumb").wait()
           def practice():
-              device(scrollable=True).scroll.to(className="android.widget.EditText")
+              for swipe in range(6):
+                  if device(className="android.widget.EditText").exists: break
+                  device.swipe_ext("up", scale=0.75)
               device(className="android.widget.EditText").click()
               assert device(descriptionMatches="[Qq]").wait()
           settings()
