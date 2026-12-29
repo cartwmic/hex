@@ -143,6 +143,16 @@ class SentenceBaselineTest {
         assertTrue("Zelvori" in replay.strip)
     }
 
+    @Test fun privateVocabularyCountsPunctuationAndKeptSpellings() {
+        val replay = Replay()
+        replay.type("We invited", "Zelvori")
+        replay.engine.type(".")
+        assertTrue(replay.learned.isEmpty())
+        replay.type("We invited", "Zelvori")
+        replay.engine.pickSuggestion("Zelvori")
+        assertEquals(listOf("Zelvori"), replay.learned)
+    }
+
     @Test fun privateFieldsDoNotTeach() {
         val replay = Replay(learning = true)
         repeat(3) {

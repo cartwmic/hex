@@ -888,7 +888,10 @@ internal class KeyboardEngine(
         val keptBefore = if (old.isNotEmpty() && sameSpelling(text, old)) b.dropLast(old.length) else null
         val inserted = (if (lead) " " else "") + (if (holds) committed else "$committed ")
         if (replace(old, inserted)) {
-            if (keptBefore != null) learn(w, old, keptBefore)
+            if (keptBefore != null) {
+                learn(w, old, keptBefore)
+                observeSpelling(w, b)
+            }
             // Looser fast taps: a correction picked for a fast word says its taps strayed further than they were read.
             if (old.isNotEmpty()) tuner?.picked(old, text, w.speed)
             resetTyping()
@@ -1114,8 +1117,10 @@ internal class KeyboardEngine(
         // A mark, digit or Return ends the word as typed; a letter outside a word, or an emoji, is nothing to follow.
         if (value.length == 1 && !value[0].isLetter()) teachEnd(text) else adaptive?.forget()
         if (mark) learnKept(b)
-        resetTyping()
+        val observe = mark && w != null && pad == null && !afterSwipe && canEndWord()
         val ok = commitToTarget(value)
+        if (ok && observe && w != null) observeSpelling(w, text)
+        resetTyping()
         showPredictions(if (w != null && ok) advanceBefore(text, 0, value) else null)
         inputDone()
     }

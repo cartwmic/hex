@@ -227,26 +227,33 @@ internal class SpatialDecoder(val model: TypingModel) {
 
     /** Only promote a reading already offered by the spatial decoder. Competing readings
      * must lose by the same margin as a normal correction, after sentence context. */
-    fun resolve(initial: Decision, typed: String, earlier: List<Int>): Decision {
+    fun resolve(initial: Decision, typed: String, taps: List<Tap>, earlier: List<Int>): Decision {
         val ranked = initial.readings.map {
             it.copy(cost = it.cost - contextLift(model.index(it.text), earlier))
         }.sortedBy { it.cost }
         val best = ranked.first()
         if (' ' in best.text || model.index(best.text) < 0) return initial
         val runner = ranked.getOrNull(1)
-        if (runner != null && runner.cost - best.cost < 2.0) return initial
-        val supported = best.cost + 2.0 <= lmWeight * UNKNOWN_COST
-        // Longer words can accumulate several neighboring-key slips. A single
-        // plausible reading of those taps can also win if no letter was omitted.
-        val aligned = runner == null && typed.length == best.text.length && typed.length >= ShiftedHand.MIN_LETTERS &&
-            typed.zip(best.text).count { (a, b) -> a != b } > 1
-        val swapped = runner == null && best.text.length == typed.length + 1 &&
-            (0 until typed.lastIndex).any { i ->
-                if (typed[i] == typed[i + 1]) return@any false
-                val restored = typed.replaceRange(i, i + 2, "${typed[i + 1]}${typed[i]}")
-                best.text.indices.any { best.text.removeRange(it, it + 1) == restored }
-            }
-        return if (supported || aligned || swapped) Decision(best.text, initial.readings) else initial
+        if (runner != null && runner.cost - best.cost < 2.0)
+            return if (best.text == initial.replace) initial else initial.copy(replace = null)
+        // A cluster of adjacent-key slips costs less than the same number of unrelated
+        // edits. Require a single reading, with every substituted key in tap range.
+        val slips = if (runner == null && typed.length == best.text.length && typed.length >= ShiftedHand.MIN_LETTERS)
+            typed.indices.filter { typed[it] != best.text[it] } else emptyList()
+        val cost = if (slips.size > 1 && slips.all { model.code(best.text[it]) in taps[it].choices }) {
+            val spatial = slips.sumOf { taps[it].cost[model.code(best.text[it])] }
+            best.cost - spatial + spatial / slips.size
+        } else best.cost
+        return if (cost + 2.0 <= lmWeight * UNKNOWN_COST) initial.copy(replace = best.text) else initial
+    }
+
+    fun swapAndOmission(typed: String, reading: Reading): Boolean {
+        if (reading.text.length != typed.length + 1 || reading.cost + 2.0 > lmWeight * UNKNOWN_COST) return false
+        return (0 until typed.lastIndex).any { i ->
+            if (typed[i] == typed[i + 1]) return@any false
+            val restored = typed.replaceRange(i, i + 2, "${typed[i + 1]}${typed[i]}")
+            reading.text.indices.any { reading.text.removeRange(it, it + 1) == restored }
+        }
     }
 
     fun alternatives(typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>, swears: Boolean,

@@ -62,7 +62,12 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
     private var pointGrid: KeyGrid? = null
     // How fast each of [taps] came (FastTaps.fast), while Labs › Keyboard › Looser fast taps is on.
     private val speeds = ArrayList<Double>()
+    private var expanded: List<SpatialDecoder.Reading>? = null
     private var decision: SpatialDecoder.Decision? = null
+        set(value) {
+            if (value == null) expanded = null
+            field = value
+        }
     // The text before the word, the word before it (lowercase, null after punctuation) and
     // whether the word starts a sentence.
     private var before = ""
@@ -278,7 +283,9 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
             val options = if (model.language == "en" && token.length >= 3 && taps.size == lower.length &&
                 lower.all { it.isLetter() && model.code(it) != 0 } && !blocked(token) && decoder.personal?.owns(lower) != true &&
                 model.completions(lower, suggestSwearWords, previous).none { model.length(it) > lower.length }) {
-                decoder.alternatives(lower, taps, previous, earlierWords(), suggestSwearWords, decision())
+                val current = decision()
+                expanded ?: decoder.alternatives(lower, taps, previous, earlierWords(), suggestSwearWords, current)
+                    .also { expanded = it }
             } else decision().readings
             for (r in options) if ('\'' in lower || !truncated(r.text)) add(reading(r.text))
         }
@@ -348,11 +355,14 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
             model.known(typed) || decoder.personal?.owns(typed) == true || initial.replace?.contains(' ') == true) initial
         else {
             val earlier = earlierWords()
-            val readings = if (initial.readings.isEmpty() && typed.length >= ShiftedHand.MIN_LETTERS) {
-                decoder.alternatives(typed, taps, previous, emptyList(), suggestSwearWords, initial)
-                    .takeIf { it.singleOrNull()?.text?.length == typed.length + 1 }.orEmpty()
-            } else initial.readings
-            if (readings.isEmpty()) initial else decoder.resolve(initial.copy(readings = readings), typed, earlier)
+            if (initial.readings.isNotEmpty()) decoder.resolve(initial, typed, taps, earlier)
+            else if (typed.length >= ShiftedHand.MIN_LETTERS && initial.replace == null) {
+                val options = decoder.alternatives(typed, taps, previous, earlier, suggestSwearWords, initial)
+                expanded = options
+                val only = options.singleOrNull()
+                if (only != null && decoder.swapAndOmission(typed, only)) initial.copy(replace = only.text)
+                else initial
+            } else initial
         }
     }.let(::guarded).also { decision = it }
     // The word's taps moved by one key, read on the drawn keys whether or not Adaptive touch reads [taps] on your own, made
