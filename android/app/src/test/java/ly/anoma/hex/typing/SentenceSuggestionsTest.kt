@@ -21,6 +21,14 @@ class SentenceSuggestionsTest {
         }
     }
 
+    @Test fun aSwapCannotAlsoClaimTheAdjacentTapDiscount() {
+        val typed = "watre"
+        val taps = typed.map { c -> grid.centres.getValue(c).let { decoder.score(grid, it.x, it.y) } }
+        val reading = SpatialDecoder.Reading("water", 32.0, 0)
+        val uncertain = SpatialDecoder.Decision(null, listOf(reading))
+        assertNull(decoder.resolve(uncertain, typed, taps, -1, emptyList()).replace)
+    }
+
     @Test fun twoOmissionsAreOfferedOnlyForATap() {
         val word = type("", "photogph")
         assertTrue(Suggestion("photograph", Suggestion.Kind.Word) in word.strip())

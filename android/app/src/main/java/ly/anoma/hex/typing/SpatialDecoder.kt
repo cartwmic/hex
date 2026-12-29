@@ -227,7 +227,7 @@ internal class SpatialDecoder(val model: TypingModel) {
 
     /** Only promote a reading already offered by the spatial decoder. Competing readings
      * must lose by the same margin as a normal correction, after sentence context. */
-    fun resolve(initial: Decision, typed: String, taps: List<Tap>, earlier: List<Int>): Decision {
+    fun resolve(initial: Decision, typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>): Decision {
         val ranked = initial.readings.map {
             it.copy(cost = it.cost - contextLift(model.index(it.text), earlier))
         }.sortedBy { it.cost }
@@ -241,8 +241,14 @@ internal class SpatialDecoder(val model: TypingModel) {
         val slips = if (runner == null && typed.length == best.text.length && typed.length >= ShiftedHand.MIN_LETTERS)
             typed.indices.filter { typed[it] != best.text[it] } else emptyList()
         val cost = if (slips.size > 1 && slips.all { model.code(best.text[it]) in taps[it].choices }) {
-            val spatial = slips.sumOf { taps[it].cost[model.code(best.text[it])] }
-            best.cost - spatial + spatial / slips.size
+            // Only discount the direct path. A transposition or shifted hand has already
+            // paid its own edit cost, which can be less than the cost of these taps.
+            val direct = typed.indices.sumOf { taps[it].cost[model.code(best.text[it])] } +
+                lmWeight * model.languageCost(previous, model.index(best.text))
+            if (direct == initial.readings.single().cost) {
+                val spatial = slips.sumOf { taps[it].cost[model.code(best.text[it])] }
+                best.cost - spatial + spatial / slips.size
+            } else best.cost
         } else best.cost
         return if (cost + 2.0 <= lmWeight * UNKNOWN_COST) initial.copy(replace = best.text) else initial
     }

@@ -347,7 +347,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
             typed.any { !it.isLetter() || model.code(it) == 0 } || blocked(typed) || model.index(typed) >= 0 ||
             model.known(typed) || decoder.personal?.owns(typed) == true || initial.replace?.contains(' ') == true) initial
         else if (initial.readings.isEmpty()) initial
-        else decoder.resolve(initial, typed, taps, earlierWords())
+        else decoder.resolve(initial, typed, taps, previous, earlierWords())
     }.let(::guarded).also { decision = it }
     // The word's taps moved by one key, read on the drawn keys whether or not Adaptive touch reads [taps] on your own, made
     // only when the decoder asks; null while Whole word one key off is off or a tap's place on the keys isn't known.
