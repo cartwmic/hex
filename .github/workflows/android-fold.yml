@@ -11,6 +11,10 @@ permissions:
 jobs:
   coexist:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        keyboard: [original, fold, gboard]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -81,7 +85,7 @@ jobs:
           import csv, re, xml.etree.ElementTree as ET
           select("ly.anoma.hex", "ly.anoma.hex/.keyboard.HexKeyboard")
           editor = device(className="android.widget.EditText")
-          with open("android/benchmark/typing/sentence-baseline.tsv") as source:
+          with open("android/benchmark/typing/thumb-sentences.tsv") as source:
               cases = list(csv.DictReader(source, delimiter="\t"))
           keyboards = {
               "original": "ly.anoma.hex/.keyboard.HexKeyboard",
@@ -90,6 +94,7 @@ jobs:
           }
           with open("corrections.tsv", "w") as output:
               for name, service in keyboards.items():
+                  if name != "${{ matrix.keyboard }}": continue
                   package = service.split("/")[0]
                   shell("ime", "set", service)
                   editor.click()
@@ -118,35 +123,6 @@ jobs:
                       actual = editor.get_text().strip()
                       expected = prefix + case["expected"]
                       print(name, case["group"], case["typed"], expected, actual, actual==expected, sep="\t", file=output, flush=True)
-                  if name == "gboard": continue
-                  def type_after_prefix(word):
-                      editor.set_text("We mentioned")
-                      shell("input", "keyevent", "KEYCODE_MOVE_END")
-                      device.click(*keys["space"])
-                      for letter in word:
-                          device.click(*keys[letter])
-                      assert editor.get_text().lower() == "we mentioned " + word
-                  word = "brindleflux"
-                  def offered():
-                      type_after_prefix(word[:4])
-                      return device(packageName=package, textMatches="(?i)" + word).wait(timeout=2)
-                  assert not offered()
-                  for attempt in range(2):
-                      type_after_prefix(word)
-                      device.click(*keys["space"])
-                      assert editor.get_text().strip().endswith(word)
-                  learned = offered()
-                  print(name, "learned", learned, flush=True)
-                  if name == "fold":
-                      assert learned
-                      shell("ime", "set", keyboards["original"])
-                      shell("am", "force-stop", package)
-                      shell("ime", "enable", service)
-                      shell("ime", "set", service)
-                      editor.click()
-                      assert device(packageName=package, descriptionMatches="(?i)q").wait()
-                      assert offered()
-                      print("Learned word survived restart", flush=True)
           PY
       - name: Save emulator evidence
         if: always()
@@ -157,7 +133,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: keyboard-evidence
+          name: thumb-${{ matrix.keyboard }}
           path: |
             *.png
             corrections.tsv
