@@ -1,49 +1,40 @@
-name: Android Fold
+name: Android signed update
 on:
   push:
-    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-thumb-turns]
-  workflow_dispatch:
-
+    branches: [android-thumb-proof]
 permissions:
   contents: read
-
 jobs:
-  keyboard:
+  signed-files:
+    # GitHub requires release-manager access to read an unpublished release.
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ${{ fromJSON(github.ref_name != 'android-fold' && '["fold"]' || '["original", "fold"]') }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ matrix.version == 'original' && 'd4d2827f8abb8fa1f05e29cb8f1c6583a49a2aa5' || github.sha }}
-          persist-credentials: false
-      - run: |
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-      - working-directory: android
+      - env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          key="$RUNNER_TEMP/build.p12"
-          keytool -genkeypair -keystore "$key" -alias build -storepass temporary -keyalg RSA -dname 'CN=Temporary'
-          export HEX_ANDROID_KEYSTORE_PROPERTIES="$RUNNER_TEMP/build.properties"
-          printf 'storeFile=build.p12\nstorePassword=temporary\nkeyAlias=build\nkeyPassword=temporary\n' > "$HEX_ANDROID_KEYSTORE_PROPERTIES"
-          ./gradlew :app:test :app:assembleRelease --continue
+          mkdir old new
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/967375268" -H "Accept: application/octet-stream" > old/HexFold.apk
+          echo "d46dd9e76fd7977978e9ba9938fd25cb5863053f7a565986e5132bdda6ab3279  old/HexFold.apk" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/967655470" -H "Accept: application/octet-stream" > new/HexFold.apk
+          echo "67ff99dc53ca70792b6603b8cb387304e5af2d99cee1fe9868cbd4e684cac0ff  new/HexFold.apk" | sha256sum -c -
+          wc -c old/HexFold.apk new/HexFold.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
         with:
-          name: ${{ matrix.version }}
+          name: signed-pair
+          retention-days: 1
           path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/test-results/**/TEST-*.xml
-          if-no-files-found: error
-
-  coexist:
-    if: github.ref_name == 'android-fold'
-    needs: keyboard
+            new/HexFold.apk
+            old/HexFold.apk
+  update:
+    timeout-minutes: 15
+    needs: signed-files
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signed-pair
       - run: |
           set -eo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -65,19 +56,10 @@ jobs:
           until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install original/outputs/apk/release/app-release.apk
-          adb install fold/outputs/apk/release/app-release.apk
-          for package in ly.anoma.hex ly.anoma.hex.fold; do
-            adb shell am start -W -n "$package/ly.anoma.hex.MainActivity"
-            adb shell ime list -a -s | grep -F "$package/"
-            adb shell pidof "$package"
-          done
-          adb shell ime list -a -s
-          for service in ly.anoma.hex/.keyboard.HexKeyboard ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard; do
-            adb shell ime enable "$service"
-            adb shell ime set "$service"
-            adb shell settings get secure default_input_method | grep -Fx "$service"
-          done
+          adb install old/HexFold.apk
+          adb shell am start -W -n ly.anoma.hex.fold/ly.anoma.hex.MainActivity
+          until adb shell ime list -a -s | grep -Fx ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard; do sleep 1; done
+          adb shell ime enable ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard
       - name: Exercise installed keyboards
         run: |
           python3 -m pip install 'uiautomator2==3.3.3'
@@ -108,35 +90,10 @@ jobs:
               for letter in word:
                   device(descriptionMatches=f"[{letter.upper()}{letter}]").click()
               assert device(className="android.widget.EditText", textMatches="(?i)" + word).wait()
-          select("ly.anoma.hex", "ly.anoma.hex/.keyboard.HexKeyboard")
-          enter("hel")
-          print("Original entered hel")
           package = "ly.anoma.hex.fold"
-          select(package, package + "/ly.anoma.hex.keyboard.HexKeyboard")
-          button = device(description="Clipboard")
-          first = bounds("Clipboard")
-          enter("hel")
-          assert first == bounds("Clipboard")
-          capture("suggestions.png")
-          device(description="Turn on right thumb").click()
-          assert device(descriptionMatches="[Qq]").info["bounds"]["left"] >= 180
-          assert first == bounds("Clipboard")
-          capture("right.png")
-          device(description="Use full width").click()
-          assert device(descriptionMatches="[Qq]").info["bounds"]["left"] < 30
-          assert first == bounds("Clipboard")
-          button.click()
-          assert device(text="Paste").wait()
-          device(description="Done").click()
-          editor = device(className="android.widget.EditText")
-          bounds = editor.info["bounds"]
-          device.long_click(bounds["left"] + 40, bounds["top"] + 52)
-          device(textMatches="(?i)copy").click()
-          shell("input", "keyevent", "KEYCODE_MOVE_END")
-          button.long_click()
-          pasted = device(className="android.widget.EditText", textMatches="(?i)helhel").wait(timeout=4)
-          print("Pasted once", pasted)
-          capture("paste.png")
+          service = package + "/ly.anoma.hex.keyboard.HexKeyboard"
+          select(package, service)
+          enter("hi")
           device.press("back")
           device(text="Done").click()
           def settings():
@@ -155,24 +112,65 @@ jobs:
           device(textContains="Right thumb").click()
           capture("options.png")
           assert device(textContains="300 dp").wait()
+          slider = bounds("Keyboard width")
+          device.click(slider["left"] + 2, (slider["top"] + slider["bottom"]) // 2)
+          assert device(text="300 dp").wait_gone(timeout=3)
+          width = device(textMatches="[0-9]+ dp").get_text()
+          print("Selected", width, flush=True)
+          device(text="Clipboard history").click()
           device(textContains="Split keyboard when unfolded").click()
+          capture("before.png")
           practice()
-          left = device(descriptionMatches="[Qq]").info["bounds"]["left"]
-          assert left >= 180, left
-          capture("thumb.png")
-          enter("hel")
-          device.press("back")
-          shell("wm", "size", "1440x1560")
+          import math, random, time
+          def trial(label):
+              editor = device(className="android.widget.EditText")
+              centers = {}
+              for letter in "abcdefghijklmnopqrstuvwxyz":
+                  key = device(descriptionMatches=f"[{letter.upper()}{letter}]").info["bounds"]
+                  centers[letter] = ((key["left"]+key["right"])/2, (key["top"]+key["bottom"])/2)
+              rng = random.Random(22003)
+              words = "hello world easy friend around school market flask words picture house dinner message orange almost before home parking morning train answer tomorrow enough project together please water follow during bright winter small place later when start nice power beach stop".split()
+              hits = 0
+              for word in words:
+                  editor.set_text("")
+                  pts = []
+                  for letter in word:
+                      x,y = centers[letter]
+                      x += (720-x)*0.035 + rng.gauss(0,14)
+                      y += rng.gauss(0,14)
+                      x = min(714,max(centers["q"][0]-10,x))
+                      if pts:
+                          a,b = pts[-1]
+                          for j in range(1,5):
+                              u = j/5
+                              bow = math.sin(math.pi*u) * (x-a)**2 / 4200
+                              pts.append((round(a+(x-a)*u),round(b+(y-b)*u-bow)))
+                      pts.append((round(x),round(y)))
+                  device.swipe_points(pts,0.02)
+                  time.sleep(0.35)
+                  got = editor.get_text().strip().lower()
+                  hits += got == word
+                  print("Gesture",label,word,got,flush=True)
+              print("Installed replay",label,hits,len(words),centers["q"],centers["p"],flush=True)
+              capture(label+".png")
+              return centers
+          old = trial("prior")
+          from subprocess import check_output
+          def check_install(version):
+              state = check_output(["adb", "shell", "dumpsys", "package", package], text=True)
+              assert f"versionCode={version} " in state
+              assert "android.permission.RECORD_AUDIO: granted=true" in state
+              assert check_output(["adb", "shell", "settings", "get", "secure", "default_input_method"], text=True).strip() == service
+              print("Installed version", version, "with microphone permission and selected keyboard", flush=True)
+          check_install(15)
+          check_call(["adb", "install", "-r", "new/HexFold.apk"])
+          check_install(16)
+          shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
           settings()
+          assert device(text=width).wait()
+          capture("after.png")
           practice()
-          t = device(descriptionMatches="[Tt]").info["bounds"]
-          y = device(descriptionMatches="[Yy]").info["bounds"]
-          assert y["left"] - t["right"] > t["right"] - t["left"], (t, y)
-          device(className="android.widget.EditText").set_text("")
-          enter("hey")
-          capture("split.png")
-          print("Right thumb on cover and split on wide display")
-          assert pasted
+          assert trial("candidate") == old
           PY
       - name: Save emulator evidence
         if: always()
@@ -187,145 +185,3 @@ jobs:
           path: |
             *.png
             emulator.log
-
-  typing:
-    if: github.ref_name == 'android-fold' || github.ref_name == 'android-suggestions'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-          python3 android/benchmark/typing/quality-gate.py en --adaptive
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: typing
-          path: android/build/typing-quality.json
-          if-no-files-found: error
-
-  server-test:
-    if: github.ref_name == 'android-dictation' || github.ref_name == 'android-recovery' || github.ref_name == 'android-recovery-final'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-      - working-directory: android
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: instrumentation
-          path: android/app/build/outputs/apk/
-          if-no-files-found: error
-
-  speech-sample:
-    needs: server-test
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [Small, Medium, Turbo, Large]
-    steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          name: instrumentation
-      - run: |
-          set -eo pipefail
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          image='system-images;android-35;google_apis;x86_64'
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$image" emulator platform-tools
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n fold -k "$image"
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx fold
-          adb start-server
-          "$ANDROID_HOME/emulator/emulator" @fold -memory 6144 -partition-size 8192 -no-window -no-audio -no-boot-anim -gpu swiftshader > emulator.log 2>&1 &
-          emulator=$!
-          until adb get-state 2>/dev/null | grep -q device; do
-            kill -0 "$emulator" || { cat emulator.log; exit 1; }
-            sleep 2
-          done
-          until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
-      - name: Time installed models with the same Android sample
-        run: |
-          set -eo pipefail
-          app=ly.anoma.hex.fold
-          adb install -r debug/app-debug.apk
-          adb install -r androidTest/debug/app-debug-androidTest.apk
-          if [[ "${{ matrix.model }}" == Small ]]; then
-            adb shell am instrument -w -e class ly.anoma.hex.speech.ServerSpeechTest "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee server.log
-            grep -F 'OK (1 test)' server.log
-          fi
-          adb shell run-as "$app" mkdir -p no_backup
-          base=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1
-          sample() {
-            [[ "$1" == "${{ matrix.model }}" ]] || return 0
-            echo "Checking $1"
-            curl -fsSL --retry 2 "$base/ggml-$2.bin" -o model.bin
-            echo "$3  model.bin" | sha256sum -c -
-            file="no_backup/whisper-${1,,}-$3.bin"
-            adb shell -T "run-as $app sh -c 'cat > $file'" < model.bin
-            label=$1
-            if [[ "$1" == Large ]]; then label="Large v3"; fi
-            adb shell am instrument -w -e sampleModel "'$label'" -e class ly.anoma.hex.speech.LocalSampleTest "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee sample.log
-            adb logcat -d -s ModelProbe HexSpeech
-            grep -F 'OK (1 test)' sample.log
-            adb shell run-as "$app" rm "$file"
-          }
-          if [[ "${{ matrix.model }}" != Small ]]; then
-            curl -fsSL --retry 2 "$base/ggml-small-q5_1.bin" -o small.bin
-            digest=ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
-            echo "$digest  small.bin" | sha256sum -c -
-            adb shell -T "run-as $app sh -c 'cat > no_backup/whisper-small-$digest.bin'" < small.bin
-          fi
-          sample Small small-q5_1 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
-          sample Medium medium-q5_0 19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f
-          sample Turbo large-v3-turbo-q5_0 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
-          sample Large large-v3-q5_0 d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1
-
-  tap-timing:
-    if: github.ref_name == 'android-suggestions'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-      - run: |
-          set -eo pipefail
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          image='system-images;android-35;google_apis;x86_64'
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "$image" emulator platform-tools
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n fold -k "$image"
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx fold
-          adb start-server
-          "$ANDROID_HOME/emulator/emulator" @fold -memory 6144 -partition-size 8192 -no-window -no-audio -no-boot-anim -gpu swiftshader > emulator.log 2>&1 &
-          emulator=$!
-          until adb get-state 2>/dev/null | grep -q device; do
-            kill -0 "$emulator" || { cat emulator.log; exit 1; }
-            sleep 2
-          done
-          until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
-      - working-directory: android
-        run: ./gradlew :app:connectedDebugAndroidTest
-      - if: always()
-        run: |
-          adb logcat -d -s StripTiming:I TestRunner:E | tail -60
