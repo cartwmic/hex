@@ -15,7 +15,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 10 --json databaseId,status --jq '[.[]|select(.status=="completed")][0].databaseId')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 1 --json databaseId --jq '.[0].databaseId')
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n fold -D fold
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
@@ -95,10 +95,13 @@ jobs:
           button.click()
           assert device(text="Paste").wait()
           device(description="Done").click()
-          device.set_clipboard("pastecheck")
-          print("Clipboard seeded", device.clipboard == "pastecheck")
+          editor = device(className="android.widget.EditText")
+          bounds = editor.info["bounds"]
+          device.long_click(bounds["left"] + 40, bounds["top"] + 52)
+          device(textMatches="(?i)copy").click()
+          shell("input", "keyevent", "KEYCODE_MOVE_END")
           button.long_click()
-          pasted = device(className="android.widget.EditText", textMatches="(?i)helpastecheck").wait(timeout=4)
+          pasted = device(className="android.widget.EditText", textMatches="(?i)helhel").wait(timeout=4)
           print("Pasted once", pasted)
           capture("paste.png")
           device.press("back")
