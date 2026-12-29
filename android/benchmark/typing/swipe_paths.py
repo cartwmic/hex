@@ -146,8 +146,8 @@ def swipe_timed(centres, noise, s, rng, on_letter):
         if j == 0 and not on_letter(vx, vy):
             vx, vy = cx, cy
         if thumb:
-            vx += (10 - vx) * 0.025
-            vy += (3 - vy) * 0.03
+            vx += (10 - vx) * (0.05 if noise["rate"] == 120 else 0.0)
+            vy += (3 - vy) * (0.05 if noise["rate"] == 120 else 0.0)
         via.append((vx, vy))
 
     # Dense path with rounded corners; anchors are the path indices of each key's moment.
@@ -339,6 +339,7 @@ def main():
             return
         with gzip.open(os.path.join(HERE, "held-out", f"{a.lang}.tsv.gz"), "rt", encoding="utf-8") as src:
             sentences = [line.rstrip("\n").split("\t")[2].lower() for line in src]
+        sentences = sentences[500:800] if a.seed == 7041 else sentences[800:1100]
         rng = SplitMix64((a.seed * 7919 + SEED_OFFSET[a.lang]) & MASK)
         for n, sentence in enumerate(sentences[:a.limit]):
             words = [w for w in sentence.split(" ") if w]  # as Swift's split: no empty words

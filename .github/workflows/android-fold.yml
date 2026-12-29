@@ -24,8 +24,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - working-directory: android
         run: |
-          for width in 400 300 250 200; do
-            python3 benchmark/typing/swipe_paths.py en app/paths-$width.gz --limit 400 --seed 774 --flow 0.6 --hesitate 0.1 --thumb "$width"
+          for width in 300 250 200; do
+            python3 benchmark/typing/swipe_paths.py en app/paths-reach-$width.gz --limit 300 --seed 7041 --flow 0.35 --hesitate 0.12 --thumb "$width"
+            python3 benchmark/typing/swipe_paths.py en app/paths-free-$width.gz --limit 300 --seed 503 --flow 0.85 --hesitate 0.05 --thumb "$width" --rate 60
           done
           ./gradlew :app:testDebugUnitTest --tests '*NeverSuggestTest.swipeWidths' -x prepareSpeechModel
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

@@ -641,28 +641,17 @@ class NeverSuggestTest {
         val close = p.copy(evidenceSpacing = 0.5, evidenceGuard = 0.4)
         val options = linkedMapOf(
             "now" to p,
-            "base" to close,
-            "physical" to close,
-            "symmetric" to close,
-            "weak" to close.copy(lmWeight = 0.7),
-            "shape" to close.copy(shapeWeight = 120.0),
-            "time" to close.copy(dwellFrom = 1.6, dwellFull = 2.2),
-            "sharp" to close.copy(evidenceSigma = 0.22),
-            "lock" to close.copy(locationWeight = 50.0),
-            "translate" to close.copy(translate = true),
-            "offset" to close,
-            "slant" to close,
-            "duration" to close.copy(duration = true),
-            "align" to close.copy(band = 0.22),
-            "slower" to close.copy(samples = 48)
+            "shift" to close.copy(translate = true),
+            "physical" to close.copy(translate = true),
+            "time" to close.copy(duration = true, translate = true)
         ).mapValues { SwipeReader(SpatialDecoder(model), it.value).also { r -> r.prepare(false) } }
-        for (width in listOf(250, 200)) {
+        for (style in listOf("reach", "free")) for (width in listOf(200, 250, 300)) {
             val pitch = (width - 3.8) / 10
             val layout = KeyGrid(grid.centres.mapValues { (_, p) ->
                 KeyPoint((p.x - 3.5) * pitch / grid.pitchX, (p.y - 38.5) * 58.9 / grid.pitchY)
             }, pitch, 58.9)
             val adjusted = ly.anoma.hex.keyboard.ThumbWidth.swipeGrid(layout, 1f, width < 400)
-            java.util.zip.GZIPInputStream(File("paths-$width.gz").inputStream()).bufferedReader().useLines { lines ->
+            java.util.zip.GZIPInputStream(File("paths-$style-$width.gz").inputStream()).bufferedReader().useLines { lines ->
                 for (line in lines.filterNot { it.startsWith("#") }) {
                     val cols = line.split('\t')
                     val word = cols[2]
@@ -672,23 +661,65 @@ class NeverSuggestTest {
                     val ys = DoubleArray(points.size) { points[it][1] * 58.9 }
                     val ts = DoubleArray(points.size) { points[it][2] }
                     val got = options.map { (k, r) ->
-                        val x = when (k) {
-                            "offset" -> DoubleArray(xs.size) { xs[it] - (width - xs[it]) * 0.015 }
-                            "slant" -> DoubleArray(xs.size) { xs[it] - (width - xs[it]) * 0.015 + (90 - ys[it]) * 0.035 }
-                            else -> xs
-                        }
-                        val g = when (k) {
-                            "physical" -> KeyGrid(layout.centres, 40.0, 58.9)
-                            "symmetric" -> KeyGrid(layout.centres, 45.0, 45.0)
-                            else -> adjusted
-                        }
-                        val result = r.ranked(r.decode(x, ys, ts, xs.size, g, previous, 8).candidates)
+                        val g = if (k == "physical") KeyGrid(layout.centres, 40.0, 58.9) else adjusted
+                        val result = r.ranked(r.decode(xs, ys, ts, xs.size, g, previous, 8).candidates)
                         k + "=" + result.indexOf(word)
                     }.joinToString(" ")
-                    println("Replay $width ${cols[0]} ${cols[1]} ${word.length} $got")
+                    println("Replay $style-$width ${cols[0]} ${cols[1]} ${word.length} $got")
                 }
             }
         }
+        val words = (0 until model.words).sortedBy { model.frequencyCost(it) }.asSequence()
+            .map { model.text(it) }.filter { it.length in 4..9 && it.all { c -> c in 'a'..'z' } }
+            .drop(1000).take(500).toList()
+        val thumb = ly.anoma.hex.keyboard.ThumbWidth
+        for (arc in listOf(false, true)) for (width in listOf(400, 300, 250, 200)) {
+            val pitch = width / 10.0
+            val layout = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(p.x * pitch / grid.pitchX, p.y) }, pitch, grid.pitchY)
+            val adjusted = thumb.swipeGrid(layout, 1f, width < 400)
+            val random = java.util.Random(712)
+            for (word in words) {
+                val noisy = KeyGrid(layout.centres.mapValues { (_, p) ->
+                    KeyPoint(p.x + random.nextGaussian() * 9, p.y + random.nextGaussian() * 9)
+                }, pitch, grid.pitchY)
+                val (xs, ys, ts) = if (arc) rightThumb(word, noisy, width) else swipe(word, noisy, step = 5.0, pauses = emptySet())
+                fun choices(keys: KeyGrid, r: SwipeReader = reader) = r.ranked(r.decode(xs, ys, ts, xs.size, keys, null, 8).candidates)
+                val got = choices(adjusted)
+                val original = choices(layout).firstOrNull()
+                val (x, y, t) = swipe(word, layout, step = 5.0, pauses = emptySet())
+                val clean = reader.ranked(reader.decode(x, y, t, x.size, adjusted, null, 8).candidates).firstOrNull()
+                val variants = if (width < 400) options.map { (k, r) -> k + "=" + choices(if (k=="physical") KeyGrid(layout.centres, 40.0, layout.pitchY) else adjusted, r).firstOrNull() }.joinToString(" ") else ""
+                println("Trace $arc $width $word $original $clean ${got.firstOrNull()} ${got.indexOf(word)} $variants")
+            }
+        }
+    }
+
+    private fun rightThumb(word: String, grid: KeyGrid, width: Int): Triple<DoubleArray, DoubleArray, DoubleArray?> {
+        val keys = word.map { grid.centres.getValue(it) }.filterIndexed { i, v -> i == 0 || v != grid.centres[word[i - 1]] }
+        val x = mutableListOf<Double>()
+        val y = mutableListOf<Double>()
+        val t = mutableListOf<Double>()
+        for ((a, b) in keys.zipWithNext()) {
+            val length = Math.hypot(b.x - a.x, b.y - a.y)
+            val steps = maxOf(3, (length / 7).toInt())
+            for (i in (if (x.isEmpty()) 0 else 1)..steps) {
+                val u = (1 - Math.cos(Math.PI * i / steps)) / 2
+                val px = a.x + u * (b.x - a.x)
+                val py = a.y + u * (b.y - a.y)
+                val rx = px - width * 1.1
+                val ry = py - 240
+                val radius = Math.hypot(rx, ry)
+                val tangential = ((b.x - a.x) * ry - (b.y - a.y) * rx) / radius
+                val bow = u * (1 - u) * tangential * tangential / (2 * radius)
+                x.add(px + rx / radius * bow + (width - px) * 0.035)
+                y.add(py + ry / radius * bow + (160 - py) * 0.04)
+                t.add((t.lastOrNull() ?: 0.0) + 1.0 / 120)
+            }
+        }
+        fun smooth(values: List<Double>) = DoubleArray(values.size) { i ->
+            (-2..2).sumOf { values[(i + it).coerceIn(0, values.lastIndex)] } / 5
+        }
+        return Triple(smooth(x), smooth(y), t.toDoubleArray())
     }
 
     private fun swipeGrid(language: String): KeyGrid {
