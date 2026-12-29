@@ -314,7 +314,52 @@ def score(lang, mapping, cases, limits, tmp, command):
                 critical_cases=critical, failed=failed, passed=not failed, _input=path, _output=output)
 
 
+def context_trial(report):
+    """Offline comparison of the real strip choices on an independent set of invented sentences."""
+    from concurrent.futures import ThreadPoolExecutor
+    from xml.etree import ElementTree
+    import torch
+    from transformers import AutoModelForMaskedLM, BertTokenizerFast
+    torch.set_num_threads(1)
+    model = AutoModelForMaskedLM.from_pretrained("context-model", local_files_only=True, use_safetensors=True).eval()
+    tokenizer = BertTokenizerFast(vocab_file="context-model/vocab.txt")
+    vocab = tokenizer.get_vocab()
+    assert len(vocab) == 30522
+
+    @torch.inference_mode()
+    def rank(prefix, candidates):
+        start = time.perf_counter_ns()
+        cpu = time.thread_time_ns()
+        inputs = tokenizer(prefix + ' [MASK].', return_tensors='pt')
+        index = inputs.input_ids[0].tolist().index(tokenizer.mask_token_id)
+        logits = model(**inputs).logits[0, index]
+        scores = sorted(((float(logits[vocab[word]]), word) for word in candidates), reverse=True)
+        return scores, (time.perf_counter_ns()-start)/1e6, (time.thread_time_ns()-cpu)/1e6
+
+    rows = ElementTree.parse(report).findtext("system-out").splitlines()
+    print("group", "typed", "expected", "base", "trial", "first_offer", "worker_ms", "cpu_ms", sep="\t")
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        for line in rows:
+            if not line.startswith("sentence\t"):
+                continue
+            _, group, before, typed, expected, result, _, _, offers = line.split("\t")
+            baseline = result[len(before)+1:]
+            trial = baseline
+            candidates = list(dict.fromkeys(w.lower() for w in offers.split("|") if w.lower() in vocab and w.lower() != typed))
+            wall = cpu = 0
+            first = ""
+            # Evaluate only contested fixes. A word kept by the keyboard stays unchanged.
+            if len(candidates) > 1 and baseline in candidates:
+                scores, wall, cpu = worker.submit(rank, before, candidates).result()
+                first = scores[0][1]
+                # Reuse the keyboard's existing two-nat margin between competing readings.
+                trial = first if scores[0][0] - scores[1][0] >= 2 else typed
+            print(group, typed, expected, baseline, trial, first, round(wall, 3), round(cpu, 3), sep="\t")
+
+
 def main():
+    if os.environ.get("CONTEXT_REPLAY"):
+        return context_trial(os.environ["CONTEXT_REPLAY"])
     maps, cases, limits = map(config, ['accent-keys.json', 'critical-cases.json', 'thresholds.json'])
     languages = sorted(p.stem for p in MODELS.glob('*.hextm') if (HERE/'held-out'/(p.stem+'.tsv.gz')).is_file())
     # A language may be configured before Android has its model (Polish: iOS's typing-gate.py).

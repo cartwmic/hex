@@ -1,0 +1,65 @@
+group	before	typed	expected
+context	To keep the room dark close the	blnd	blind
+context	For a smooth drink use the fruit	blnd	blend
+context	For the school concert he played the	dru	drum
+context	The doctor prescribed a new	dru	drug
+context	Before the rain started I fixed the	rof	roof
+context	To get to the attic we climbed a	roe	rope
+context	The mechanic inflated the front	tiee	tire
+context	For the bathroom wall I chose a blue	tiee	tile
+context	While the pot was boiling we saw	stea	steam
+context	For dinner she grilled a tender	stea	steak
+context	To fasten the board we need a	nal	nail
+context	The letter came in the morning	mal	mail
+context	Before leaving she looked at the	clck	clock
+context	To open the folder give it a	clck	click
+context	The dog wagged its	tal	tail
+context	The old sailor told a long	tal	tale
+context	To go fishing I packed a	poe	pole
+context	For a photo he struck a	poe	pose
+context	For a warm breakfast we made some	toat	toast
+context	The farmer fed the brown	hose	horse
+context	After the move we painted the new	hose	house
+context	The sky was clear and the stars were bright at	nigt	night
+context	When the sun rose the room filled with	ligt	light
+context	To protect his hands he wore a	glve	glove
+context	The baby slept in a little	crb	crib
+context	On the rocky beach I found a small	crb	crab
+context	On the chess board she moved a white	kng	king
+context	The choir stood up to	sng	sing
+context	To make a sandwich I sliced the	bred	bread
+context	To choose a puppy we read about the	bred	breed
+context	The artist mixed red and blue	pait	paint
+context	In the middle of the desert we found a	wel	well
+keep	To keep the room dark close the	blind	blind
+keep	For a smooth drink use the fruit	blend	blend
+keep	For the school concert he played the	drum	drum
+keep	The doctor prescribed a new	drug	drug
+keep	Before the rain started I fixed the	roof	roof
+keep	To get to the attic we climbed a	rope	rope
+keep	The mechanic inflated the front	tire	tire
+keep	For the bathroom wall I chose a blue	tile	tile
+keep	While the pot was boiling we saw	steam	steam
+keep	For dinner she grilled a tender	steak	steak
+keep	To fasten the board we need a	nail	nail
+keep	The letter came in the morning	mail	mail
+keep	Before leaving she looked at the	clock	clock
+keep	To open the folder give it a	click	click
+keep	The dog wagged its	tail	tail
+keep	The old sailor told a long	tale	tale
+keep	To go fishing I packed a	pole	pole
+keep	For a photo he struck a	pose	pose
+keep	For a warm breakfast we made some	toast	toast
+keep	The farmer fed the brown	horse	horse
+keep	After the move we painted the new	house	house
+keep	The sky was clear and the stars were bright at	night	night
+keep	When the sun rose the room filled with	light	light
+keep	To protect his hands he wore a	glove	glove
+keep	The baby slept in a little	crib	crib
+keep	On the rocky beach I found a small	crab	crab
+keep	On the chess board she moved a white	king	king
+keep	The choir stood up to	sing	sing
+keep	To make a sandwich I sliced the	bread	bread
+keep	To choose a puppy we read about the	breed	breed
+keep	The artist mixed red and blue	paint	paint
+keep	In the middle of the desert we found a	well	well

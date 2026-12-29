@@ -97,7 +97,7 @@ class SentenceBaselineTest {
     }
 
     @Test fun sentences() {
-        val rows = listOf("sentence-baseline", "thumb-sentences").flatMap {
+        val rows = listOf("context-held-out").flatMap {
             File("../benchmark/typing/$it.tsv").readLines().drop(1)
         }
         assertTrue(rows.isNotEmpty())
