@@ -1,0 +1,52 @@
+id	lang	voice	wpm	snr_db	reference
+clip1	en	en-us	155	clean	not yet
+clip2	en	en-gb	177	clean	nearly ready
+clip3	en	en-sc	184	clean	drive carefully
+clip4	en	en-us	166	clean	sounds great
+clip5	en	en-us	190	clean	try again
+clip6	en	en-gb	155	clean	no thanks
+clip7	en	en-sc	177	clean	turn left
+clip8	en	en-us	184	clean	sit down
+clip9	en	en-us	166	clean	wait outside
+clip10	en	en-gb	190	clean	start now
+clip11	en	en-sc	155	clean	next week
+clip12	en	en-us	177	clean	almost there
+clip13	en	en-us	184	clean	send it
+clip14	en	en-gb	166	clean	stop here
+clip15	en	en-sc	190	clean	stay safe
+clip16	en	en-us	155	clean	come home
+clip17	en	en-us	177	clean	save a copy
+clip18	en	en-gb	184	clean	meet me downstairs
+clip19	en	en-sc	166	clean	close the window
+clip20	en	en-us	190	clean	we need more time
+clip21	en	en-us	155	clean	the first train left
+clip22	en	en-gb	177	clean	where is the nearest exit
+clip23	en	en-sc	184	clean	please keep the receipt
+clip24	en	en-us	166	clean	the blue one fits
+clip25	en	en-us	190	clean	please leave the package behind the gate
+clip26	en	en-gb	155	clean	remember to pick up milk after work
+clip27	en	en-sc	177	clean	can we move the meeting to Friday morning
+clip28	en	en-us	184	clean	turn the volume down a little
+clip29	en	en-us	166	clean	I will meet you at the library
+clip30	en	en-gb	190	clean	the small box is on the kitchen table
+clip31	en	en-sc	155	clean	could you check the front door again
+clip32	en	en-us	177	clean	we are waiting for the rain to stop
+clip33	en	en-us	184	clean	the train should arrive on the next platform in a few minutes
+clip34	en	en-gb	166	clean	if the store is closed we can go back tomorrow after lunch
+clip35	en	en-sc	190	clean	please put the clean towels on the shelf next to the sink
+clip36	en	en-us	155	clean	the light in the hallway is still on so please turn it off
+clip37	en	en-us	177	clean	when the timer rings take the bread out of the oven
+clip38	en	en-gb	184	clean	I thought we had enough coffee for the rest of the week
+clip39	en	en-sc	166	clean	the ticket office is across the street from the main entrance
+clip40	en	en-us	190	clean	do you want me to leave a note on the desk
+clip41	en	en-us	155	clean	the next bus will leave from the station just after the last train arrives
+clip42	en	en-gb	177	clean	we can take the longer route home if the bridge is closed for repairs
+clip43	en	en-sc	184	clean	please take a look at the last sentence before you send the message
+clip44	en	en-us	166	clean	the weather should be warm enough to eat outside if the wind dies down
+clip45	en	en-us	190	clean	can you tell me whether the new batteries are in the drawer by the fridge
+clip46	en	en-gb	155	clean	if you have a few minutes this evening I would like to finish the puzzle
+clip47	en	en-sc	177	clean	there is a coffee shop near the corner where we can wait for the others
+clip48	en	en-us	184	clean	when you get to the top of the stairs turn right and open the second door
+edge127999	en	en-us	165	clean	please check the doors and windows before you go out for the evening and lock the gate
+edge128000	en	en-us	165	clean	please check the doors and windows before you go out for the evening and lock the gate
+edge128001	en	en-us	165	clean	please check the doors and windows before you go out for the evening and lock the gate

@@ -1,0 +1,54 @@
+name: English CPU dictation
+on:
+  push:
+    branches: [android-compare-parakeet]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - working-directory: android/benchmark
+        run: |
+          set -eo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng sox
+          mkdir wavs
+          head -49 english.tsv > corpus.tsv
+          tail -n +2 corpus.tsv | while IFS=$'\t' read -r id lang voice rate noise sentence; do
+            espeak-ng -v "$voice" -s "$rate" -w speech.wav "$sentence"
+            sox -R speech.wav -r 16000 -c 1 -b 16 "wavs/$id.wav" pad 0.2 0.4
+            echo "$id en" >> list
+          done
+          sha256sum wavs/*.wav > digests.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: artificial
+          path: |
+            android/benchmark/wavs
+            android/benchmark/digests.txt
+            android/benchmark/corpus.tsv
+      - working-directory: android/benchmark
+        run: |
+          set -eo pipefail
+          base=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -fsSL --retry 2 "$base/v2.0.2/sherpa-onnx-v2.0.2-linux-aarch64-shared-cpu.tar.bz2" -o runtime.tar.bz2
+          curl -fsSL --retry 2 "$base/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2" -o model.tar.bz2
+          echo '5c715c43c8b2a9e591a7146f6a397419780dc2af78921ed9d36d993333317d43  runtime.tar.bz2' | sha256sum -c -
+          echo '1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9  model.tar.bz2' | sha256sum -c -
+          mkdir runtime model results
+          for file in runtime model; do tar xjf "$file.tar.bz2" --strip-components=1 -C "$file"; done
+          wc -c model.tar.bz2 model/*.int8.onnx model/tokens.txt
+          g++ -O2 -std=c++17 -DPARAKEET native.cpp -Iruntime/include -Lruntime/lib -lsherpa-onnx-c-api -o bench
+          export LD_LIBRARY_PATH="$PWD/runtime/lib"
+          for pass in 1 2; do
+            ./bench model 4 list > results/parakeet.tsv
+            python3 score.py results > "results/pass-$pass.tsv"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: int8
+          path: android/benchmark/results/
