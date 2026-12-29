@@ -134,6 +134,13 @@ class SentenceBaselineTest {
         assertEquals("She caught the ball in her and ", replay.text)
     }
 
+    @Test fun extraSuggestionsKeepPersonalCompletions() {
+        val replay = Replay(worker = Executor { it.run() })
+        replay.learned.add("Zorbex")
+        replay.type("We visited", "zor")
+        assertTrue("Zorbex" in replay.strip)
+    }
+
     @Test fun delayedOffersCannotFollowTheSameWordIntoAPrivateField() {
         var pending: Runnable? = null
         val replay = Replay(worker = Executor { pending = it })

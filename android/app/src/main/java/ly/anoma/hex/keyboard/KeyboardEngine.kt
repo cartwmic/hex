@@ -611,6 +611,8 @@ internal class KeyboardEngine(
                 showWord(token, slots, typed)
                 val worker = candidateWorker ?: return@Runnable
                 if (!learnsTyping || exactField || secure || slots.any { it.kind == Suggestion.Kind.Emoji }) return@Runnable
+                val personal = w.decoder.personal
+                if (slots.any { personal?.owns(it.text) == true }) return@Runnable
                 val lookup = w.candidateTask() ?: return@Runnable
                 val generation = stripGeneration
                 worker.execute {
@@ -618,8 +620,9 @@ internal class KeyboardEngine(
                     val choices = lookup()
                     val paint = Runnable paint@{
                         if (generation != stripGeneration || word !== w || w.token != token || choices.isEmpty()) return@paint
+                        if (w.decoder.personal !== personal) return@paint
                         val fixed = slots.filter { it.kind == Suggestion.Kind.Fix }
-                        val more = choices.map { Suggestion(it, Suggestion.Kind.Word) }
+                        val more = choices.map { shown(Suggestion(w.candidateText(it), Suggestion.Kind.Word)) }
                         val available = (fixed + more + slots.filter { it.kind == Suggestion.Kind.Word })
                             .distinctBy { it.text.lowercase() }.take(Suggestion.SLOTS)
                         if (fixed.isEmpty() && !w.knows(token)) showWord(token, available, null)

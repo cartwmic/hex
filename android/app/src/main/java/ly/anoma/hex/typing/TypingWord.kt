@@ -339,6 +339,15 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         }
         token = token.dropLast(1); decision = null
     }
+
+    /** Use the same casing as the immediate strip, including the personal dictionary. */
+    fun candidateText(text: String): String {
+        val own = decoder.personal
+        val index = own?.index(text) ?: -1
+        if (own != null && index >= 0) return yours(own.text(index))
+        return if (addsCapitals) shown(text) else text.lowercase()
+    }
+
     /** Capture only the one word and dictionary indices for an asynchronous lookup. */
     fun candidateTask(): (() -> List<String>)? {
         val typed = token
