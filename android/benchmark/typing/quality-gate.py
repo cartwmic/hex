@@ -364,7 +364,38 @@ def context_trial(report):
                   original, round(elapsed, 3), expected in choices, sep="\t")
 
 
+def context_summary(path):
+    """Summarize paired outcomes without treating an unchanged typo as a substitution."""
+    import csv
+    import statistics
+    with open(path) as data:
+        rows = list(csv.DictReader(data, delimiter="\t"))
+    for group in ("reference", "context", "keep"):
+        cases = [row for row in rows if row["group"] == group]
+        def outcome(row, field):
+            word = row[field]
+            if word == row["expected"]:
+                return "correct"
+            return "kept" if word == row["typed"] else "wrong"
+        print(group, len(cases))
+        print("baseline to trial", Counter((outcome(r, "base"), outcome(r, "trial")) for r in cases))
+        if group != "keep":
+            print("correct leftmost alternative to top ranked",
+                  Counter((r["base_offer"] == r["expected"], r["first_offer"] == r["expected"]) for r in cases))
+            print("available", sum(r["offered"] == "True" for r in cases))
+        calls = [row for row in cases if float(row["turnaround_ms"]) > 0]
+        print("calls", len(calls))
+        if calls:
+            for key in ("turnaround_ms", "cpu_ms"):
+                times = sorted(float(row[key]) for row in calls)
+                print(key, "median", statistics.median(times), "p95", times[(95*len(times)-1)//100], "sum", round(sum(times), 2))
+    assert sum(r["group"] == "reference" for r in rows) == 60
+    assert sum(r["group"] == "reference" and r["base"] not in (r["typed"], r["expected"]) for r in rows) == 5
+
+
 def main():
+    if os.environ.get("CONTEXT_SUMMARY"):
+        return context_summary(os.environ["CONTEXT_SUMMARY"])
     if os.environ.get("CONTEXT_REPLAY"):
         return context_trial(os.environ["CONTEXT_REPLAY"])
     maps, cases, limits = map(config, ['accent-keys.json', 'critical-cases.json', 'thresholds.json'])

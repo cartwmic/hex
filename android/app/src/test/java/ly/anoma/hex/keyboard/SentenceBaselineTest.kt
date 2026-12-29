@@ -107,7 +107,13 @@ class SentenceBaselineTest {
             pair.size == 2 && pair[0][3] != pair[1][3] &&
                 pair.all { (_, _, typed, expected) -> expected.indices.any { expected.removeRange(it, it + 1) == typed } }
         })
-        for (line in rows) {
+        val previous = listOf("thumb-sentences", "context-held-out", "sentence-baseline").associateWith { name ->
+            File("../benchmark/typing/$name.tsv").readLines().drop(1).filter { it.startsWith("context\t") }
+        }
+        val oldTypos = previous.values.flatten().map { it.split('\t')[2] }.toSet()
+        assertTrue(mistakes.none { it[2] in oldTypos })
+        val reference = previous.getValue("thumb-sentences").map { "reference" + it.removePrefix("context") }
+        for (line in rows + reference) {
             val (_, before, typed, expected) = line.split('\t')
             val replay = Replay()
             replay.type(before, typed)
