@@ -15,10 +15,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir new
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/963575187" -H "Accept: application/octet-stream" > new/HexFold.apk
-          echo "7b434ac8c9b67c0fab6fefdd47e39161ef68c9c2046032f75b8ae2233beaba6d  new/HexFold.apk" | sha256sum -c -
-          gh release download fold-0.2.4-1 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
-          echo "a57b3519c53d8d77a4ebb68e5a00fd7ff414aa13c6e3a1c2e3855208f635c78c  old/HexFold.apk" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/963703055" -H "Accept: application/octet-stream" > new/HexFold.apk
+          echo "d37a0592965b769486d2ba3b50db581813ec7f504b7651ee92d8cceabdd77134  new/HexFold.apk" | sha256sum -c -
+          gh release download fold-0.2.4-2 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
+          echo "7b434ac8c9b67c0fab6fefdd47e39161ef68c9c2046032f75b8ae2233beaba6d  old/HexFold.apk" | sha256sum -c -
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: signed-pair
@@ -117,6 +117,7 @@ jobs:
           width = device(textMatches="[0-9]+ dp").get_text()
           print("Selected", width, flush=True)
           device(text="Clipboard history").click()
+          device(textContains="Split keyboard when unfolded").click()
           capture("before.png")
           practice()
           enter("hel")
@@ -131,7 +132,7 @@ jobs:
           pinned = device(descriptionMatches="(?i)hel, pinned")
           assert pinned.wait()
           capture("pinned.png")
-          print("Pinned sample in first release", flush=True)
+          print("Pinned sample in existing release", flush=True)
           from subprocess import check_output
           def check_install(version):
               state = check_output(["adb", "shell", "dumpsys", "package", package], text=True)
@@ -139,9 +140,9 @@ jobs:
               assert "android.permission.RECORD_AUDIO: granted=true" in state
               assert check_output(["adb", "shell", "settings", "get", "secure", "default_input_method"], text=True).strip() == service
               print("Installed version", version, "with microphone permission and selected keyboard", flush=True)
-          check_install(7)
-          check_call(["adb", "install", "-r", "new/HexFold.apk"])
           check_install(8)
+          check_call(["adb", "install", "-r", "new/HexFold.apk"])
+          check_install(9)
           shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
           settings()
           assert device(text=width).wait()
@@ -173,6 +174,48 @@ jobs:
           assert device(className="android.widget.EditText", textMatches="(?i)hel").wait()
           capture("text.png")
           print("Preserved", width, "pinned history, text and clipboard position through toggles")
+          def layout(name, mode):
+              next_action = {"split":"Turn on right thumb", "open-thumb":"Use split keyboard",
+                             "full":"Turn on right thumb", "thumb":"Use full width"}[mode]
+              assert device(description=next_action).wait(timeout=5), (name, next_action)
+              t = device(descriptionMatches="[Tt]").info["bounds"]
+              y = device(descriptionMatches="[Yy]").info["bounds"]
+              gap = y["left"] - t["right"]
+              assert (gap > t["right"] - t["left"]) == (mode == "split"), (name, gap)
+              pixels = device.window_size()[0]
+              assert (qleft() == pixels - 720 + small) if mode.endswith("thumb") else (qleft() < 30), (name, qleft())
+              assert device(description="Clipboard").exists
+              capture(name + ".png")
+              print(name, mode, qleft(), gap, flush=True)
+          def change_screen(wide, name, mode):
+              if device(descriptionMatches="[Qq]").exists:
+                  device.press("back")
+              width_px = 1440 if wide else 720
+              shell("wm", "size", str(width_px) + "x1560")
+              assert device.window_size()[0] == width_px
+              settings()
+              practice()
+              layout(name, mode)
+          change_screen(True, "open-first", "split")
+          device(description="Turn on right thumb").click()
+          layout("open-right", "open-thumb")
+          change_screen(False, "cover-return", "thumb")
+          device(description="Use full width").click()
+          layout("cover-full", "full")
+          change_screen(True, "open-return", "open-thumb")
+          device(description="Use split keyboard").click()
+          layout("open-split", "split")
+          change_screen(False, "cover-again", "full")
+          change_screen(True, "split-again", "split")
+          device.press("back")
+          settings()
+          device(textContains="Split keyboard when unfolded").click()
+          practice()
+          layout("split-disabled", "full")
+          device(description="Turn on right thumb").click()
+          layout("wide-right", "thumb")
+          device(description="Use full width").click()
+          layout("wide-full", "full")
           PY
       - name: Save emulator evidence
         if: always()
