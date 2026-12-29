@@ -1032,15 +1032,21 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     val running by LocalSample.running.collectAsState()
     val results by LocalSample.results.collectAsState()
     DisposableEffect(Unit) { onDispose { LocalSample.cancel() } }
-    Entry("On this phone", "Use Small for everyday dictation. Switch to Small to finish a pending dictation. Translation uses the original model. Time each download with a built-in clip. No microphone or server needed.", noteLines = Int.MAX_VALUE)
+    Entry("On this phone", "Switch to Small to finish a pending dictation. Translation uses Small. Each timing uses the same 10 seconds of recorded speech.", noteLines = Int.MAX_VALUE)
     for ((store, name) in ModelStore.localModels) {
         Rule()
         val state by store.state.collectAsState()
-        val warning = if (store == ModelStore.large) "Large v3 is slow for speech longer than 8 seconds." else null
+        val guidance = when (store) {
+            ModelStore.small -> "Fastest in our tests. Best for everyday use."
+            ModelStore.medium -> "Slower than Small in our tests. Uses less space than Turbo."
+            ModelStore.turbo -> "Fewest English mistakes in our tests. Slower than Medium."
+            ModelStore.large -> "Slow even for short phrases. Use Small for faster dictation."
+            else -> "Runs on this phone."
+        }
         val title = "Whisper $name · ${store.megabytes} MB"
         if (state == ModelStore.State.Ready) {
             val active = selected == store
-            Entry(title, warning ?: if (active) "Selected for local dictation" else null,
+            Entry(title, if (active) "Selected. $guidance" else guidance,
                 if (active) "✓" else "Use", { select(store) }, titleLines = 2, noteLines = 4)
             if (running == store) {
                 var elapsed by remember { mutableLongStateOf(0L) }
@@ -1071,7 +1077,7 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
                 ModelStore.State.WaitingForWifi -> "Waiting for Wi-Fi"
                 else -> null
             }
-            Entry(title, note ?: warning,
+            Entry(title, note ?: guidance,
                 action?.let { stringResource(it) } ?: "", if (action == null) null else ({
                     when {
                         store == ModelStore.small -> downloadSmall()

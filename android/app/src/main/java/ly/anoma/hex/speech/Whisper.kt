@@ -203,7 +203,7 @@ internal object SpeechModel {
         decodeStarts()
         // whisper.cpp's timings belong to this decode only once one ran; with no model they are an earlier one's.
         if (handle != 0L) whisperRan = true
-        var bytes = if (handle != 0L) Whisper.decode(handle, model.sizeWindow(count), pcm, count, threads, language, translate, prompt, job,
+        var bytes = if (handle != 0L) Whisper.decode(handle, model == ModelStore.small, pcm, count, threads, language, translate, prompt, job,
             if (translate) -1L else version) else null
         if (!translate && abandoned != job && version != Whisper.selection(false))
             return decodeStandard(app, pcm, count, language, translate, prompt, job)
@@ -216,7 +216,7 @@ internal object SpeechModel {
             } else load(app, ModelStore.small)
             if (handle != 0L) {
                 whisperRan = true
-                bytes = Whisper.decode(handle, fallback.sizeWindow(count), pcm, count, threads, language, translate, prompt, job)
+                bytes = Whisper.decode(handle, fallback == ModelStore.small, pcm, count, threads, language, translate, prompt, job)
             }
         }
         return bytes?.decodeToString()?.trim()
@@ -238,7 +238,7 @@ internal object SpeechModel {
             if (pool > 0 && !Whisper.threadPool(handle, pool, mask)) return null
             val cpu = android.os.Process.getElapsedCpuTime()
             val started = System.nanoTime()
-            val bytes = Whisper.decode(handle, model.sizeWindow(pcm.size), pcm, pcm.size, threads, "en", false, null, job)
+            val bytes = Whisper.decode(handle, model == ModelStore.small, pcm, pcm.size, threads, "en", false, null, job)
             val wall = (System.nanoTime() - started) / 1_000_000
             val processor = android.os.Process.getElapsedCpuTime() - cpu
             val timings = Whisper.timings()
@@ -276,7 +276,7 @@ internal object SpeechModel {
 
     @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish() }
 
-    /** A timing run never changes the user's choice
+    /** Only Small accepts the short encoder window. A timing run never changes the user's choice
      * or reports a fallback as the requested model. */
     private fun load(app: Context, requested: ModelStore? = null, translate: Boolean = false): ModelStore? {
         val preferences = SpeechPreferences(app)
@@ -363,15 +363,11 @@ internal fun fastCoreMask(capacities: List<Int?>): Long {
     return fast.fold(0L) { mask, (core, _) -> mask or (1L shl core) }
 }
 
-/** Only Small has long-clip evidence. Large v3 uses the measured short window for up to eight seconds. */
-internal fun ModelStore?.sizeWindow(samples: Int): Boolean =
-    this == ModelStore.small || (this == ModelStore.large && samples <= 8 * 16000)
-
 internal object Whisper {
     init { System.loadLibrary("hexspeech") }
     external fun load(assets: AssetManager, file: String?): Long
     external fun free(handle: Long)
-    external fun decode(handle: Long, sizeWindow: Boolean, pcm: ShortArray, count: Int, threads: Int,
+    external fun decode(handle: Long, small: Boolean, pcm: ShortArray, count: Int, threads: Int,
                         language: String, translate: Boolean, prompt: String?, job: Long, version: Long = -1L): ByteArray?
     external fun selection(change: Boolean): Long
     external fun abort(job: Long)

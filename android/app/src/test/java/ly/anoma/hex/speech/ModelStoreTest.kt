@@ -12,13 +12,6 @@ import org.junit.Test
 /** Delete download while a transfer runs: a download asked for at once starts, and the stopped transfer, still unwinding,
  * never touches the new one's part file or state. No network: the transfers are their start, file access and end. */
 class ModelStoreTest {
-    @Test fun onlySmallAndBriefLargeDictationsUseASizedWindow() {
-        assertTrue(ModelStore.small.sizeWindow(9 * 16000))
-        assertTrue(ModelStore.large.sizeWindow(8 * 16000))
-        assertFalse(ModelStore.large.sizeWindow(8 * 16000 + 1))
-        for (model in listOf(ModelStore.medium, ModelStore.turbo, null)) assertFalse(model.sizeWindow(32000))
-    }
-
     private val store = ModelStore.english
     private fun part(dir: File) = File(dir, store.fileName.substringBeforeLast('.') + ".part")
 

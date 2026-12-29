@@ -54,8 +54,8 @@ class LocalSampleTest {
                     val brief = checkNotNull(SpeechModel.measure(context, pcm, SpeechModel.threads,
                         SpeechModel.threads, SpeechModel.poolMask, 41L, store))
                     assertTrue(brief.text.isNotBlank())
-                    assertEquals(384L, brief.timings[5])
-                    android.util.Log.i("ModelProbe", "Large v3 3s window=384 elapsedMs=${brief.wallMs}")
+                    assertEquals(0L, brief.timings[5])
+                    android.util.Log.i("ModelProbe", "Large v3 3s full window elapsedMs=${brief.wallMs}")
                 }
                 val dictation = java.util.concurrent.FutureTask { speech.decode(pcm, pcm.size, options, 42L) }
                 Thread(dictation).start()
