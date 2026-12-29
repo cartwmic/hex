@@ -115,6 +115,16 @@ class SentenceBaselineTest {
         assertTrue(changed.joinToString("\n"), changed.isEmpty())
     }
 
+    @Test fun ambiguousOmissionKeepsTheTapsAndOffersBothSpellings() {
+        for (before in listOf("For the race we ran another", "For the gold rush they opened a")) {
+            val replay = Replay()
+            replay.type(before, "mie")
+            assertTrue(replay.strip.containsAll(listOf("mile", "mine")))
+            replay.space()
+            assertEquals("$before mie ", replay.text)
+        }
+    }
+
     @Test fun unpromptedLearning() {
         for ((before, word) in listOf("We invited" to "Zelvori", "We installed" to "brindleflux")) {
             val replay = Replay(learning = true)
