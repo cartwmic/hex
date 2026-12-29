@@ -15,7 +15,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 1 --json databaseId --jq '.[0].databaseId')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 10 --json databaseId,status --jq '[.[]|select(.status=="completed")][0].databaseId')
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n fold -D fold
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
@@ -66,9 +66,10 @@ jobs:
               check_call(["adb", "shell", *args])
           def select(package, service):
               shell("pm", "grant", package, "android.permission.RECORD_AUDIO")
+              shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
               shell("ime", "set", service)
-              shell("am", "start", "-W", "-S", "-n", package + "/ly.anoma.hex.MainActivity")
-              device(text="Try it").click()
+              if device(text="Try it").exists(timeout=2):
+                  device(text="Try it").click()
               assert device(descriptionMatches="[Qq]").wait()
           def bounds(name):
               return device(description=name).info["bounds"]
