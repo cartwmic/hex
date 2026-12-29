@@ -1030,7 +1030,7 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     val app = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val running by LocalSample.running.collectAsState()
-    Entry("On this phone", "Larger downloads made fewer errors than Small on synthetic speech. Translation uses the original model. Time each model with a built-in clip, without the microphone or server.", noteLines = 6)
+    Entry("On this phone", "Small was fastest. Turbo made the fewest English errors and Large v3 the fewest overall on synthetic speech. Translation uses the original model. Time each download with a built-in clip. No microphone or server needed.", noteLines = Int.MAX_VALUE)
     for ((store, name) in ModelStore.localModels) {
         Rule()
         val state by store.state.collectAsState()

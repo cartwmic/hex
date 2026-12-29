@@ -53,7 +53,8 @@ internal class ModelStore private constructor(private val name: String, private 
         val small = whisper("small", "small-q5_1", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb")
         val medium = whisper("medium", "medium-q5_0", 539212467L, "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f")
         val turbo = whisper("turbo", "large-v3-turbo-q5_0", 574041195L, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2")
-        val localModels = linkedMapOf(small to "Small", medium to "Medium", turbo to "Turbo")
+        val large = whisper("large", "large-v3-q5_0", 1081140203L, "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1")
+        val localModels = linkedMapOf(small to "Small", medium to "Medium", turbo to "Turbo", large to "Large v3")
 
         /** Labs › Faster English dictation: NVIDIA's Parakeet TDT-CTC 110M, as transcribe.cpp's authors converted it. */
         val english = ModelStore("parakeet-tdt_ctc-110m", 135373280L, "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296",

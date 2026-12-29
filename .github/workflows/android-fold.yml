@@ -230,7 +230,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [Small, Medium, Turbo]
+        model: [Small, Medium, Turbo, Large]
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
@@ -275,10 +275,13 @@ jobs:
             echo "$3  model.bin" | sha256sum -c -
             file="no_backup/whisper-${1,,}-$3.bin"
             adb shell -T "run-as $app sh -c 'cat > $file'" < model.bin
-            adb shell am instrument -w -e sampleModel "$1" -e class ly.anoma.hex.speech.LocalSampleTest "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee sample.log
+            label=$1
+            if [[ "$1" == Large ]]; then label="Large v3"; fi
+            adb shell am instrument -w -e sampleModel "'$label'" -e class ly.anoma.hex.speech.LocalSampleTest "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee sample.log
             grep -F 'OK (1 test)' sample.log
             adb shell run-as "$app" rm "$file"
           }
           sample Small small-q5_1 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
           sample Medium medium-q5_0 19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f
           sample Turbo large-v3-turbo-q5_0 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
+          sample Large large-v3-q5_0 d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1
