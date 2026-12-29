@@ -53,6 +53,7 @@ import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.TypingPreferences
+import ly.anoma.hex.keyboard.ThumbWidth
 import ly.anoma.hex.updates.Updates
 import ly.anoma.hex.words.ImportedWordsRows
 import ly.anoma.hex.words.WordReplacementsPage
@@ -455,6 +456,26 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Entry(stringResource(R.string.settings_keyboard_height),
                                 value = if (customHeight != null) stringResource(R.string.custom_height_percent, customHeight) else stringResource(height.label),
                                 action = { open(Page.Height) })
+                            Rule()
+                            val rightThumb = remember(revision) { typing.rightThumb }
+                            Toggle(stringResource(R.string.fold_thumb), stringResource(R.string.fold_thumb_detail), rightThumb) {
+                                typing.rightThumb = it
+                            }
+                            if (rightThumb) {
+                                var width by remember(revision) { mutableIntStateOf(typing.thumbWidth) }
+                                StepSlider(stringResource(R.string.fold_width), stringResource(R.string.fold_width_dp, width),
+                                    width, ThumbWidth.MIN, ThumbWidth.MAX, 1,
+                                    change = { width = it }, done = { typing.thumbWidth = width })
+                            }
+                            Rule()
+                            Toggle(stringResource(R.string.split_unfolded), stringResource(R.string.split_unfolded_detail),
+                                splitUnfolded) { typing.splitUnfolded = it }
+                            Rule()
+                            Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
+                                clipboardHistory, noteLines = Int.MAX_VALUE) {
+                                typing.clipboardHistory = it
+                                if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
+                            }
                             Rule(); Toggle(stringResource(R.string.settings_auto_capitalisation), stringResource(R.string.settings_auto_capitalisation_detail),
                                 autoCapitalize) { typing.autoCapitalize = it }
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
@@ -775,13 +796,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     }
                                 }
                                 Rule()
-                                // Labs › Keyboard › Clipboard history: off deletes every kept text at once, as its line says.
-                                Toggle(stringResource(R.string.clipboard_history), stringResource(R.string.clipboard_history_detail),
-                                    clipboardHistory, noteLines = Int.MAX_VALUE) {
-                                    typing.clipboardHistory = it
-                                    if (it) ClipboardHistory.begin(context) else ClipboardHistory.deleteAll(context)
-                                }
-                                Rule()
                                 // Labs › Keyboard › Offer what I just copied: reads only what Clipboard history keeps.
                                 Toggle(stringResource(R.string.offer_copied), stringResource(R.string.offer_copied_detail),
                                     offerCopied, noteLines = Int.MAX_VALUE) { typing.offerCopied = it }
@@ -815,10 +829,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 // Labs › Keyboard › Hex key on the left: off, the Hex key stays at the strip's right end.
                                 Toggle(stringResource(R.string.hex_key_left), stringResource(R.string.hex_key_left_detail),
                                     hexKeyLeft) { typing.hexKeyLeft = it }
-                                Rule()
-                                // Labs › Keyboard › Split keyboard when unfolded: off, the keys stay joined on every screen.
-                                Toggle(stringResource(R.string.split_unfolded), stringResource(R.string.split_unfolded_detail),
-                                    splitUnfolded) { typing.splitUnfolded = it }
                                 Rule()
                                 // Labs › Keyboard › Volume in the Hex menu: off, the Hex menu has no Volume row.
                                 Toggle(stringResource(R.string.volume_in_menu), stringResource(R.string.volume_in_menu_detail),

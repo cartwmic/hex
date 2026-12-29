@@ -20,16 +20,21 @@ jobs:
           ref: ${{ matrix.version == 'original' && 'd4d2827f8abb8fa1f05e29cb8f1c6583a49a2aa5' || github.sha }}
           persist-credentials: false
       - run: |
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - working-directory: android
-        run: ./gradlew :app:test :app:assembleDebug --continue
+        run: |
+          key="$RUNNER_TEMP/build.p12"
+          keytool -genkeypair -keystore "$key" -alias build -storepass temporary -keyalg RSA -dname 'CN=Temporary'
+          export HEX_ANDROID_KEYSTORE_PROPERTIES="$RUNNER_TEMP/build.properties"
+          printf 'storeFile=build.p12\nstorePassword=temporary\nkeyAlias=build\nkeyPassword=temporary\n' > "$HEX_ANDROID_KEYSTORE_PROPERTIES"
+          ./gradlew :app:test :app:assembleRelease --continue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: ${{ matrix.version }}
           path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release.apk
             android/app/build/test-results/**/TEST-*.xml
           if-no-files-found: error
 
@@ -37,7 +42,7 @@ jobs:
     needs: keyboard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
       - run: |
           sudo chmod 666 /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
@@ -48,11 +53,33 @@ jobs:
           until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install original/outputs/apk/debug/app-debug.apk
-          adb install fold/outputs/apk/debug/app-debug.apk
+          adb install original/outputs/apk/release/app-release.apk
+          adb install fold/outputs/apk/release/app-release.apk
           for package in ly.anoma.hex ly.anoma.hex.fold; do
             adb shell am start -W -n "$package/ly.anoma.hex.MainActivity"
             adb shell ime list -a -s | grep -F "$package/"
             adb shell pidof "$package"
           done
           adb shell ime list -a -s
+          for service in ly.anoma.hex/.keyboard.HexKeyboard ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard; do
+            adb shell ime enable "$service"
+            adb shell ime set "$service"
+            adb shell settings get secure default_input_method | grep -Fx "$service"
+          done
+
+  typing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          python3 android/benchmark/typing/quality-gate.py en --adaptive
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: typing
+          path: android/build/typing-quality.json
+          if-no-files-found: error

@@ -1,0 +1,25 @@
+group	before	typed	expected
+multiple	Please bring the	umbrwlls	umbrella
+multiple	We should confirm the	reservstoon	reservation
+multiple	She packed the	sandwuchrs	sandwiches
+multiple	Please charge the	bsttwry	battery
+multiple	He missed the	appiontmet	appointment
+multiple	We rode our	bicuvles	bicycles
+multiple	We ate at the	rrstsuramt	restaurant
+multiple	Please update the	cslrmdar	calendar
+context	To unlock the door we need a	kex	key
+context	To serve draft beer we need a	kex	keg
+context	Before baking we checked the	doufh	dough
+context	At the clinic the nurse checked the	doufh	cough
+context	To season the soup we need more	sald	salt
+context	To cover the sandbox we need more	sald	sand
+context	For reading in the dark I need a	ligjt	light
+context	To fly home tonight I need a	ligjt	flight
+keep	To unlock the door we need a	key	key
+keep	To serve draft beer we need a	keg	keg
+keep	Before baking we checked the	dough	dough
+keep	At the clinic the nurse checked the	cough	cough
+keep	To season the soup we need more	salt	salt
+keep	To cover the sandbox we need more	sand	sand
+keep	For reading in the dark I need a	light	light
+keep	To fly home tonight I need a	flight	flight

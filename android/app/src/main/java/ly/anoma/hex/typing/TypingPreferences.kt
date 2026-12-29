@@ -232,6 +232,12 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var hexKeyLeft: Boolean
         get() = prefs.getBoolean(HEX_KEY_LEFT, false)
         set(value) { prefs.edit().putBoolean(HEX_KEY_LEFT, value).apply() }
+    var rightThumb: Boolean
+        get() = prefs.getBoolean(RIGHT_THUMB, false)
+        set(value) { prefs.edit().putBoolean(RIGHT_THUMB, value).apply() }
+    var thumbWidth: Int
+        get() = prefs.getInt(THUMB_WIDTH, 300)
+        set(value) { prefs.edit().putInt(THUMB_WIDTH, value).apply() }
     /** Labs › Keyboard › Split keyboard when unfolded: on an unfolded foldable or a tablet the keys split into two
      * halves at the sides ([ly.anoma.hex.keyboard.SplitKeys], #4636). Off by default. */
     var splitUnfolded: Boolean
@@ -425,6 +431,8 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HOLD_DELAY = "holdDelay"
         const val HOLD_DELAY_CUSTOM = "holdDelayCustom"
         const val HEX_KEY_LEFT = "hexKeyLeft"
+        const val RIGHT_THUMB = "rightThumb"
+        const val THUMB_WIDTH = "thumbWidthDp"
         const val SPLIT_UNFOLDED = "splitUnfolded"
         const val HOLD_SPACE = "holdSpace"
         const val VOLUME_IN_MENU = "volumeInMenu"

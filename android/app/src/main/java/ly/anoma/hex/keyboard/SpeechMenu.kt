@@ -118,7 +118,11 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 }
             }
             Page.Accents -> Unit
-            Page.Clipboard -> clipboard.fill()
+            Page.Clipboard -> if (!ime.engine.secure) {
+                row(s(R.string.keyboard_tool_paste), "") { close(); ime.pasteClipboard() }
+                if (ime.feedback.clipboardHistory) clipboard.fill()
+                else row(s(R.string.fold_history_settings), "›") { close(); ime.openKeyboardSettings() }
+            }
         }
     }
 

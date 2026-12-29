@@ -75,7 +75,6 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val toolsRow = LinearLayout(context)
     private val toolEmoji = toolButton(R.drawable.ic_emoji, R.string.keyboard_emoji) { host.openEmoji() }
     private val toolPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
-    private val toolClipboard = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
     private val toolSettings = toolButton(R.drawable.ic_settings, R.string.keyboard_tool_settings) { ime.openKeyboardSettings() }
     private val toolUndo = toolButton(R.drawable.ic_undo, R.string.keyboard_tool_undo) { ime.engine.undoAutocorrection() }
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -87,7 +86,16 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val clipKeysRow = LinearLayout(context)
     private val clipCopy = toolButton(R.drawable.ic_copy, R.string.keyboard_tool_copy) { ime.copyField() }
     private val clipPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
-    private val clipHistory = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) { host.openClipboard() }
+    private val clipHistory = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) {
+        if (!ime.engine.secure) host.openClipboard()
+    }.apply {
+        setOnLongClickListener {
+            host.flushRollover()
+            if (choosing) host.closeMenu()
+            ime.pasteClipboard()
+            true
+        }
+    }
     // Undo dictation, in the slots' place after a dictation (iPhone Hex's chip).
     private val undoChip = TextView(context)
     private val undoBox = FrameLayout(context)
@@ -195,7 +203,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         inlineArea.visibility = GONE
         idleRow.addView(inlineArea, LinearLayout.LayoutParams(0, -1, 1f))
         toolsRow.gravity = Gravity.CENTER_VERTICAL
-        listOf(toolEmoji, toolPaste, toolClipboard, toolSettings, toolUndo).forEach {
+        listOf(toolEmoji, toolPaste, toolSettings, toolUndo).forEach {
             toolsRow.addView(it, LinearLayout.LayoutParams(dp(40), -1))
         }
         toolsRow.visibility = GONE
@@ -246,7 +254,8 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         idleRow.addView(menuKey, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         if (compact) menuKey.visibility = GONE
         clipKeysRow.gravity = Gravity.CENTER_VERTICAL
-        listOf(clipCopy, clipPaste, clipHistory).forEach { clipKeysRow.addView(it, LinearLayout.LayoutParams(dp(36), -1)) }
+        listOf(clipCopy, clipPaste).forEach { clipKeysRow.addView(it, LinearLayout.LayoutParams(dp(36), -1)) }
+        clipKeysRow.addView(clipHistory, LinearLayout.LayoutParams(dp(44), -1))
         clipKeysRow.visibility = GONE
         idleRow.addView(clipKeysRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         addView(idleRow, LayoutParams(-1, -1))
@@ -456,18 +465,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             busy = busy, secure = { ime.engine.secure },
             emoji = { !compact && ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory })
-            // The strip without keys has no page for the clipboard history (it opens the Hex menu's page).
-            .filter { !compact || it != StripTool.Clipboard }
-        // Labs › Keyboard › Clipboard keys: only beside the hint, suggestions or Undo dictation, never doubling Keyboard
-        // tools or the copy chip, nor squeezing a note, a notice or the password manager's chips; the strip without keys
-        // has none.
+            .filterNot { it == StripTool.Clipboard }
         val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact,
-            free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
+            free = idle && !show && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
             secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
-        clipKeysRow.visibility = if (clipKeys.isNotEmpty()) VISIBLE else GONE
+        clipKeysRow.visibility = if (compact) GONE else VISIBLE
+        clipHistory.isEnabled = !ime.engine.secure
+        clipHistory.alpha = if (clipHistory.isEnabled) 1f else 0.4f
         clipCopy.visibility = if (ClipKey.Copy in clipKeys) VISIBLE else GONE
         clipPaste.visibility = if (ClipKey.Paste in clipKeys) VISIBLE else GONE
-        clipHistory.visibility = if (ClipKey.Clipboard in clipKeys) VISIBLE else GONE
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
         // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
@@ -504,13 +510,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         toolsRow.visibility = if (tools.isNotEmpty()) VISIBLE else GONE
         toolEmoji.visibility = if (StripTool.Emoji in tools) VISIBLE else GONE
         toolPaste.visibility = if (StripTool.Paste in tools) VISIBLE else GONE
-        toolClipboard.visibility = if (StripTool.Clipboard in tools) VISIBLE else GONE
         toolUndo.visibility = if (StripTool.Undo in tools) VISIBLE else GONE
         statusText.visibility = if (idle && !show && !chips && (!undo || spoken) && !noted && tools.isEmpty() && fresh == null) VISIBLE else GONE
         menuKey.text = context.getString(when {
             choosing -> R.string.keyboard_menu_done
-            show || shared || chips || clipKeys.isNotEmpty() -> R.string.keyboard_menu_more
-            else -> R.string.keyboard_menu_open
+            else -> R.string.keyboard_menu_more
         })
         menuKey.contentDescription = context.getString(if (choosing) R.string.keyboard_menu_done else R.string.keyboard_menu)
     }

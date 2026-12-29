@@ -60,6 +60,16 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
     fun sized(share: Float) = size.share == share
     fun colored(color: KeyColor) = paints.color == color
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val prefs = ime.feedback
+        val split = prefs.splitUnfolded && SplitKeys.applies(resources.configuration)
+        val available = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+        val margin = ThumbWidth.margin(available, resources.displayMetrics.density, prefs.thumbWidth,
+            prefs.rightThumb && !split && !keys.emojiOpen)
+        (keys.layoutParams as LayoutParams).leftMargin = margin
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun showPage(page: KeyboardPage) {
         keys.showPage(page)
         resizeMenu()
