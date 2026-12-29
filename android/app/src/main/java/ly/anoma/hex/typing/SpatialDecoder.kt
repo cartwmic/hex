@@ -225,6 +225,37 @@ internal class SpatialDecoder(val model: TypingModel) {
         return lmWeight * lift
     }
 
+    /** A second pass for the strip only. Keep every exact insertion, even when
+     * the beam filled with more frequent substitutions. Never change the space decision. */
+    fun stripCandidates(typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>, swears: Boolean): List<String> {
+        val scores = HashMap<String, Double>()
+        fun offer(text: String, cost: Double) {
+            if (text.equals(typed, true) || model.neverSuggest.blocks(text.lowercase(), swears, previous)) return
+            if (cost < (scores[text] ?: Double.POSITIVE_INFINITY)) scores[text] = cost
+        }
+        fun dictionary(word: Int, cost: Double) {
+            if (word < 0 || model.neverSuggest.blocksFollowing(word, swears, previous)) return
+            val text = model.text(word)
+            if (!text.all(Char::isLetter)) return
+            offer(text, cost + lmWeight * model.languageCost(previous, word) - contextLift(word, earlier))
+        }
+        for (at in 0..typed.length) {
+            val left = typed.take(at)
+            val right = typed.drop(at)
+            for (letter in 'a'..'z') dictionary(model.index(left + letter + right), EDIT_COST)
+        }
+        // Existing search reads the observed distances to nearby keys, transpositions,
+        // accidental repeats and up to two omissions or extra letters on the current grid.
+        for ((word, cost) in search(taps, 0, taps.size, 2, swears, previous))
+            dictionary(word, cost)
+        personal?.takeUnless { it.isEmpty }?.let { own ->
+            for ((word, cost) in search(taps, 0, taps.size, 2, swears, previous, own))
+                offer(own.text(word), cost + USER_WORD_COST)
+        }
+        return scores.entries.sortedWith(compareBy<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
+            .map { it.key }.distinctBy { it.lowercase() }.take(Suggestion.SLOTS)
+    }
+
     /** Competing spellings that preserve every tap and fill a single gap. Keep these
      * available before the five best spatial readings crowd them out. */
     private fun missingLetter(typed: String, previous: Int, found: List<Found>, limit: Double): Decision? {

@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import ly.anoma.hex.speech.Spoken
 import ly.anoma.hex.typing.*
 import org.junit.Assert.assertEquals
@@ -34,14 +36,14 @@ class SentenceBaselineTest {
         override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
     }
 
-    private inner class Replay(learning: Boolean = false) : KeyboardTextTarget, KeyboardSurface {
+    private inner class Replay(learning: Boolean = false, worker: Executor? = null, val layout: KeyGrid = grid) : KeyboardTextTarget, KeyboardSurface {
         var text = ""
         var strip = emptyList<String>()
         val learned = mutableListOf<String>()
         private var now = 0L
         val engine = KeyboardEngine(this, TypingPreferences(Defaults(learning)), { Spoken.English }, { "en" },
             { SpatialDecoder(model) }, readPersonal = { PersonalWords(it, learned, emptyMap()) },
-            main = null, clock = { now }, rememberSpelling = { language, word ->
+            main = null, candidateWorker = worker, clock = { now }, rememberSpelling = { language, word ->
                 assertEquals("en", language)
                 learned.add(word)
             }, learnWord = { word, language ->
@@ -60,10 +62,10 @@ class SentenceBaselineTest {
             })
             engine.configureTyping()
             for (c in token) {
-                val p = grid.centres.getValue(c.lowercaseChar())
+                val p = layout.centres.getValue(c.lowercaseChar())
                 val old = text.length
                 now += 200
-                engine.letter(c.toString(), p.x, p.y, grid)
+                engine.letter(c.toString(), p.x, p.y, layout)
                 engine.updateSelection(old, old, text.length, text.length)
             }
             assertEquals("$before $token", text)
@@ -112,17 +114,55 @@ class SentenceBaselineTest {
         }
         val oldTypos = previous.values.flatten().map { it.split('\t')[2] }.toSet()
         assertTrue(mistakes.none { it[2] in oldTypos })
-        val reference = previous.getValue("thumb-sentences").map { "reference" + it.removePrefix("context") }
-        for (line in rows + reference) {
-            val (_, before, typed, expected) = line.split('\t')
-            val replay = Replay()
+        // Keep both readings of a typo and their controls on the same side.
+        val pairs = mistakes.map { it[2] }.distinct().shuffled(kotlin.random.Random(735))
+        val half = pairs.size / 2
+        val selected = if (System.getenv("HELD_OUT") == "yes") pairs.drop(half) else pairs.take(half)
+        val active = mistakes.filter { it[2] in selected }
+        val executor = Executors.newSingleThreadExecutor()
+        val thumb = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(130 + p.x * 245 / 402, p.y) },
+            grid.pitchX * 245 / 402, grid.pitchY)
+        fun check(group: String, before: String, typed: String, expected: String, layout: KeyGrid = grid, own: Boolean = false) {
+            var pending: Runnable? = null
+            val replay = Replay(worker = Executor { pending = it }, layout = layout)
+            if (own) replay.learned.add(expected)
             replay.type(before, typed)
+            val old = replay.strip
+            val lookup = pending
+            val start = System.nanoTime()
+            if (lookup != null) executor.submit(lookup).get()
+            val spent = if (lookup != null) System.nanoTime() - start else 0
             val offers = replay.strip
             replay.space()
             assertTrue(replay.text.startsWith("$before "))
-            val correct = replay.text == "$before $expected "
-            println("sentence\t$line\t${replay.text.trimEnd()}\t$correct\t${expected in offers}\t${offers.joinToString("|")}")
+            println(listOf("sentence", group, before, typed, expected, replay.text.trimEnd(),
+                replay.text == "$before $expected ", expected in offers, offers.joinToString("|"),
+                old.joinToString("|"), spent).joinToString("\t"))
         }
+        try {
+            for ((_, before, typed, expected) in active) {
+                check("context", before, typed, expected)
+                check("keep", before, expected, expected)
+                check("thumb", before, typed, expected, thumb)
+                val i = expected.length / 2
+                val c = expected[i]
+                val keys = thumb.centres
+                val near = keys.keys.filter { it != c }.minBy {
+                    Math.hypot(keys.getValue(c).x - keys.getValue(it).x, keys.getValue(c).y - keys.getValue(it).y)
+                }
+                val adjacent = expected.replaceRange(i, i+1, near.toString())
+                check("neighbor", before, adjacent, expected, thumb)
+                val swap = (0 until expected.lastIndex).minBy { if (expected[it] == expected[it+1]) Int.MAX_VALUE else kotlin.math.abs(it-i) }
+                check("swap", before, expected.replaceRange(swap, swap+2, expected.substring(swap, swap+2).reversed()), expected, thumb)
+                check("double", before, expected.replaceRange(i, i+1, "$c$c"), expected, thumb)
+                check("two", before, adjacent.dropLast(1), expected, thumb)
+            }
+            for (name in listOf("Zelvori", "Brindleflux", "Cavendor", "Merrivale", "Lomaris", "Trevika")) {
+                val lower = name.lowercase()
+                check("personal", "We invited", lower.removeRange(2,3), name, thumb, true)
+                check("personal", "We invited", lower.removeRange(2,3).dropLast(1), name, thumb, true)
+            }
+        } finally { executor.shutdown() }
     }
 
     @Test fun unpromptedLearning() {

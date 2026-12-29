@@ -152,7 +152,7 @@ class HexKeyboard : InputMethodService() {
                 val imported = if (feedback.importedWords) ImportedWords.read(this) else emptyList()
                 PersonalWords.read(contentResolver, it, imported + feedback.vocabulary(it.language))
             },
-            background = words,
+            background = words, candidateWorker = words,
             emoji = EmojiWords(assets, words),
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
