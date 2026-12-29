@@ -72,6 +72,7 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
 
     override fun showPage(page: KeyboardPage) {
         keys.showPage(page)
+        strip.pageChanged(page)
         resizeMenu()
         // What TalkBack names the keyboard as it appears, as Gboard's "English (US) (QWERTY)".
         val title = context.getString(R.string.keyboard_pane, page.language.label)

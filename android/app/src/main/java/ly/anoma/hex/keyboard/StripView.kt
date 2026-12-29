@@ -91,11 +91,17 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         ime.feedback.setRightThumb(wide, !ime.feedback.rightThumb(wide))
     }
 
+    private var supportsSplit = true
+    fun pageChanged(page: KeyboardPage) {
+        supportsSplit = page.pad == null
+        updateThumb()
+    }
+
     private fun updateThumb() {
         val wide = SplitKeys.applies(resources.configuration)
         val next = when {
             !ime.feedback.rightThumb(wide) -> R.string.fold_thumb_on
-            wide && ime.feedback.splitUnfolded -> R.string.fold_thumb_split
+            wide && supportsSplit && ime.feedback.splitUnfolded -> R.string.fold_thumb_split
             else -> R.string.fold_thumb_off
         }
         if (thumb.tag == next) return
