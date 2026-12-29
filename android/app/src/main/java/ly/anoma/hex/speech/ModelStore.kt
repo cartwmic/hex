@@ -45,14 +45,16 @@ internal class ModelStore private constructor(private val name: String, private 
                                               private val url: String, private val extension: String,
                                               internal val wifiFirst: Boolean = false) {
     companion object {
-        /** Whisper small, the default speech model. */
-        val small = ModelStore("whisper-small", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
-            "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin", "bin",
-            wifiFirst = true)
-        val turbo = ModelStore("whisper-turbo", 574041195L, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
-            "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin", "bin",
-            wifiFirst = true)
-        val localModels = linkedMapOf(small to "Small", turbo to "Turbo")
+        private fun whisper(name: String, weights: String, bytes: Long, sha256: String) = ModelStore(
+            "whisper-$name", bytes, sha256,
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-$weights.bin",
+            "bin", wifiFirst = true)
+
+        val small = whisper("small", "small-q5_1", 190085487L, "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb")
+        val medium = whisper("medium", "medium-q5_0", 539212467L, "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f")
+        val turbo = whisper("turbo", "large-v3-turbo-q5_0", 574041195L, "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2")
+        val localModels = linkedMapOf(small to "Small", medium to "Medium", turbo to "Turbo")
+
         /** Labs › Faster English dictation: NVIDIA's Parakeet TDT-CTC 110M, as transcribe.cpp's authors converted it. */
         val english = ModelStore("parakeet-tdt_ctc-110m", 135373280L, "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296",
             "https://huggingface.co/handy-computer/parakeet-tdt_ctc-110m-gguf/resolve/1c3f0d5378fdd358905cc410a93ed9e64f52d170/parakeet-tdt_ctc-110m-Q8_0.gguf",

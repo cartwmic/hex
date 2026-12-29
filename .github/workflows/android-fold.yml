@@ -216,6 +216,25 @@ jobs:
       - run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - working-directory: android
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: instrumentation
+          path: android/app/build/outputs/apk/
+          if-no-files-found: error
+
+  speech-sample:
+    needs: server-test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [Small, Medium, Turbo]
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: instrumentation
       - run: |
           set -eo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -237,18 +256,20 @@ jobs:
           until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-      - working-directory: android
-        run: ./gradlew :app:connectedDebugAndroidTest
       - name: Time installed models with the same Android sample
-        working-directory: android
         run: |
           set -eo pipefail
           app=ly.anoma.hex.fold
-          adb install -r app/build/outputs/apk/debug/app-debug.apk
-          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb install -r debug/app-debug.apk
+          adb install -r androidTest/debug/app-debug-androidTest.apk
+          if [[ "${{ matrix.model }}" == Small ]]; then
+            adb shell am instrument -w -e class ly.anoma.hex.speech.ServerSpeechTest "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee server.log
+            grep -F 'OK (1 test)' server.log
+          fi
           adb shell run-as "$app" mkdir -p no_backup
           base=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1
           sample() {
+            [[ "$1" == "${{ matrix.model }}" ]] || return 0
             echo "Checking $1"
             curl -fsSL --retry 2 "$base/ggml-$2.bin" -o model.bin
             echo "$3  model.bin" | sha256sum -c -
@@ -259,4 +280,5 @@ jobs:
             adb shell run-as "$app" rm "$file"
           }
           sample Small small-q5_1 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
+          sample Medium medium-q5_0 19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f
           sample Turbo large-v3-turbo-q5_0 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
