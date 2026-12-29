@@ -168,7 +168,10 @@ jobs:
           assert device(description="Use full width").wait()
           assert qleft() == small
           assert first == bounds("Clipboard")
-          assert device(className="android.widget.EditText", textMatches="(?i)hel").exists
+          device.press("back")
+          device.swipe_ext("up", scale=0.6)
+          assert device(className="android.widget.EditText", textMatches="(?i)hel").wait()
+          capture("text.png")
           print("Preserved", width, "pinned history, text and clipboard position through toggles")
           PY
       - name: Save emulator evidence
