@@ -196,7 +196,7 @@ internal object SpeechModel {
         return model.index(word) >= 0 && (model.capitals?.percent(word) ?: -1) < 0 && model.spellings?.of(word) == null
     }
 
-    private fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
+    private tailrec fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
         val version = Whisper.selection(false)
         val model = load(app, translate = translate)
         ensurePool()

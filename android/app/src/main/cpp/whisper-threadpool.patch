@@ -13,11 +13,69 @@
  
 --- a/src/whisper.cpp
 +++ b/src/whisper.cpp
-@@ -3924,6 +3924,26 @@
+@@ -838,6 +838,8 @@
+ };
+ 
+ struct whisper_state {
++    ggml_abort_callback cancel = nullptr;
++    void * cancel_data = nullptr;
+     int64_t t_sample_us = 0;
+     int64_t t_encode_us = 0;
+     int64_t t_decode_us = 0;
+@@ -2408,6 +2410,8 @@
+                    void * abort_callback_data) {
+     const int64_t t_start_us = ggml_time_us();
+ 
++    if (abort_callback && abort_callback(abort_callback_data)) return false;
++
+     // conv
+     {
+         auto & sched = wstate.sched_conv.sched;
+@@ -3166,7 +3170,7 @@
+ 
+ static void log_mel_spectrogram_worker_thread(int ith, const float * hann, const std::vector<float> & samples,
+                                               int n_samples, int frame_size, int frame_step, int n_threads,
+-                                              const whisper_filters & filters, whisper_mel & mel) {
++                                              const whisper_filters & filters, whisper_mel & mel, const whisper_state & state) {
+     std::vector<float> fft_in(frame_size * 2, 0.0);
+     std::vector<float> fft_out(frame_size * 2 * 2 * 2);
+ 
+@@ -3178,6 +3182,7 @@
+ 
+     // calculate FFT only when fft_in are not all zero
+     for (; i < std::min(n_samples / frame_step + 1, mel.n_len); i += n_threads) {
++        if (state.cancel && state.cancel(state.cancel_data)) return;
+         const int offset = i * frame_step;
+ 
+         // apply Hann window (~10% faster)
+@@ -3281,16 +3286,18 @@
+             workers[iw] = std::thread(
+                     log_mel_spectrogram_worker_thread, iw + 1, hann, std::cref(samples_padded),
+                     n_samples + stage_2_pad, frame_size, frame_step, n_threads,
+-                    std::cref(filters), std::ref(mel));
++                    std::cref(filters), std::ref(mel), std::cref(wstate));
+         }
+ 
+         // main thread
+-        log_mel_spectrogram_worker_thread(0, hann, samples_padded, n_samples + stage_2_pad, frame_size, frame_step, n_threads, filters, mel);
++        log_mel_spectrogram_worker_thread(0, hann, samples_padded, n_samples + stage_2_pad, frame_size, frame_step, n_threads, filters, mel, wstate);
+ 
+         for (int iw = 0; iw < n_threads - 1; ++iw) {
+             workers[iw].join();
+         }
+     }
++
++    if (wstate.cancel && wstate.cancel(wstate.cancel_data)) return false;
+ 
+     // clamping and normalization
+     double mmax = -1e20;
+@@ -3924,6 +3931,28 @@
      return whisper_init_with_params_no_state(loader, whisper_context_default_params());
  }
  
 +void hex_whisper_state_set_abort(struct whisper_state * state, ggml_abort_callback callback, void * data) {
++    state->cancel = callback;
++    state->cancel_data = data;
 +    for (ggml_backend_t backend : state->backends) {
 +        auto * dev = ggml_backend_get_device(backend);
 +        auto * reg = dev ? ggml_backend_dev_backend_reg(dev) : nullptr;

@@ -1032,7 +1032,7 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     val running by LocalSample.running.collectAsState()
     val results by LocalSample.results.collectAsState()
     DisposableEffect(Unit) { onDispose { LocalSample.cancel() } }
-    Entry("On this phone", "Small was fastest. Turbo made the fewest English errors and Large v3 the fewest overall on synthetic speech. Translation uses the original model. Time each download with a built-in clip. No microphone or server needed.", noteLines = Int.MAX_VALUE)
+    Entry("On this phone", "Small was fastest. Larger models can take a long time even for a few words. Switch to Small to finish a pending dictation. Turbo made the fewest English errors and Large v3 the fewest overall on synthetic speech. Translation uses the original model. Time each download with a built-in clip. No microphone or server needed.", noteLines = Int.MAX_VALUE)
     for ((store, name) in ModelStore.localModels) {
         Rule()
         val state by store.state.collectAsState()

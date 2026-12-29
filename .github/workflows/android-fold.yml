@@ -1,7 +1,7 @@
 name: Android Fold
 on:
   push:
-    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix]
+    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final]
   workflow_dispatch:
 
 permissions:
@@ -207,7 +207,7 @@ jobs:
           if-no-files-found: error
 
   server-test:
-    if: github.ref_name == 'android-dictation' || github.ref_name == 'android-recovery'
+    if: github.ref_name == 'android-dictation' || github.ref_name == 'android-recovery' || github.ref_name == 'android-recovery-final'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

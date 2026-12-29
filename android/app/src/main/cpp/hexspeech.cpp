@@ -520,7 +520,7 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     __android_log_print(ANDROID_LOG_DEBUG, "HexSpeech", "%s %s %s in %lld ms, %d samples, %d threads, window %d, max %d tokens%s",
                         small ? "small" : "full window", translate ? "translate" : "transcribe",
-                        status == 0 ? "complete" : abandoned.load() == job ? "abandoned" : "failed", static_cast<long long>(ms),
+                        status == 0 ? "complete" : params.abort_callback(&request) ? "abandoned" : "failed", static_cast<long long>(ms),
                         count, params.n_threads, params.audio_ctx, params.max_tokens, why != 0 ? ", again without the prompt" : "");
 #endif
     {
