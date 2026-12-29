@@ -128,7 +128,7 @@ int main(int argc, char **argv) {
         if (app) {
             const int speech=(int)std::ceil(count*50.0/16000);
             const int frames=count<=8*16000?std::min(512,(speech+192+63)/64*64):std::strcmp(appv,"full")?(speech+640+63)/64*64:1500;
-            if (frames<1500) p.audio_ctx=frames;
+            if (frames<1500 && std::strcmp(appv,"full-context")) p.audio_ctx=frames;
             p.max_tokens=std::min(220,(int)std::ceil(std::min(count,30*16000)*15.0/16000)+16);
             p.greedy.best_of=1;p.temperature=-0.8f;p.temperature_inc=1.0f;
         }
@@ -178,6 +178,12 @@ int main(int argc, char **argv) {
             whisper_free_state(state); state=whisper_init_state(ctx); p.initial_prompt=nullptr;
             if (state) listen(state);
             if (!state || whisper_full_with_state(ctx,state,p,audio.data(),count)!=0) return 6;
+        }
+        if (app && getenv("HEX_BREAKDOWN")) {
+            whisper_timings t{};
+            hex_whisper_state_timings(state,&t);
+            printf("%d\t%d\t%.1f\t%.1f\t", count, p.audio_ctx ? p.audio_ctx : 1500,
+                   t.encode_ms, t.decode_ms + t.prompt_ms + t.batchd_ms + t.sample_ms);
         }
         if (app) { for(int i=0;i<whisper_full_n_segments_from_state(state);i++) text+=whisper_full_get_segment_text_from_state(state,i); whisper_free_state(state); }
         else for(int i=0;i<whisper_full_n_segments(ctx);i++) text+=whisper_full_get_segment_text(ctx,i);
