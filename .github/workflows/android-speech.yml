@@ -38,9 +38,10 @@ jobs:
           curl -fsSL --retry 2 "$base/v2.0.2/sherpa-onnx-v2.0.2-linux-aarch64-shared-cpu.tar.bz2" -o runtime.tar.bz2
           curl -fsSL --retry 2 "$base/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2" -o model.tar.bz2
           echo '5c715c43c8b2a9e591a7146f6a397419780dc2af78921ed9d36d993333317d43  runtime.tar.bz2' | sha256sum -c -
-          echo '1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9  model.tar.bz2' | sha256sum -c -
+          echo '45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d  model.tar.bz2' | sha256sum -c -
           mkdir runtime model results
           for file in runtime model; do tar xjf "$file.tar.bz2" --strip-components=1 -C "$file"; done
+          ls -l model runtime/include runtime/lib
           wc -c model.tar.bz2 model/*.int8.onnx model/tokens.txt
           g++ -O2 -std=c++17 -DPARAKEET native.cpp -Iruntime/include -Lruntime/lib -lsherpa-onnx-c-api -o bench
           export LD_LIBRARY_PATH="$PWD/runtime/lib"
