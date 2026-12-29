@@ -9,23 +9,47 @@ permissions:
   actions: read
 
 jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 9951c5f424313dd6eb25df70eb81e1d9f1408267
+          persist-credentials: false
+      - working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          ./gradlew :app:assembleDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: experiment
+          path: android/app/build/outputs/apk/debug/app-debug.apk
   coexist:
+    needs: sample
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        keyboard: [fold]
+        keyboard: [fold, current]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: 9951c5f424313dd6eb25df70eb81e1d9f1408267
           sparse-checkout: android/benchmark/typing
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           run=52476532416
-          candidate=52488678271
-          gh run download "$candidate" -R "$GITHUB_REPOSITORY" -n fold -D fold
+          gh run download 52503527065 -R "$GITHUB_REPOSITORY" -n context -D comparison
+          if [[ "${{ matrix.keyboard }}" == current ]]; then
+            gh release download fold-0.2.4-5 -R "$GITHUB_REPOSITORY" -p HexFold.apk
+            echo "985fb7ed5f550e65903c81e56450869512783c9ed90a85cfa2811a0ca2db8041  HexFold.apk" | sha256sum -c -
+          else
+            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n experiment -D experiment
+            mv experiment/app-debug.apk HexFold.apk
+          fi
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
           set -eo pipefail
@@ -49,7 +73,7 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb install original/outputs/apk/release/app-release.apk
-          adb install fold/outputs/apk/release/app-release.apk
+          adb install HexFold.apk
           for package in ly.anoma.hex ly.anoma.hex.fold; do
             adb shell am start -W -n "$package/ly.anoma.hex.MainActivity"
             adb shell ime list -a -s | grep -F "$package/"
@@ -85,9 +109,14 @@ jobs:
           import csv, re, time, xml.etree.ElementTree as ET
           select("ly.anoma.hex", "ly.anoma.hex/.keyboard.HexKeyboard")
           editor = device(className="android.widget.EditText")
-          with open("android/benchmark/typing/thumb-sentences.tsv") as source:
+          with open("comparison/results.tsv") as scores:
+              held = {r["typed"] for r in csv.DictReader(scores, delimiter="\t") if r["group"] == "context"}
+          with open("android/benchmark/typing/context-pairs.tsv") as source:
               cases = list(csv.DictReader(source, delimiter="\t"))
+          cases = [r for r in cases if r["group"] == "context" and r["typed"] in held]
+          assert len(cases) == 124
           keyboards = {
+              "current": "ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard",
               "original": "ly.anoma.hex/.keyboard.HexKeyboard",
               "fold": "ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard",
               "gboard": "com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME"
@@ -123,6 +152,7 @@ jobs:
                           if actual.lower() == (prefix + case["typed"]).lower(): break
                           print("Incomplete taps", attempt, case["typed"], actual, flush=True)
                       assert actual.lower() == (prefix + case["typed"]).lower(), actual
+                      time.sleep(0.25)
                       offered = []
                       if case["group"] == "context":
                           root = ET.fromstring(device.dump_hierarchy())
@@ -131,6 +161,7 @@ jobs:
                               label = node.get("content-desc", "")
                               if label.startswith(("Suggest ", "Correction ")):
                                   offered.append(label.split(" ", 1)[1])
+                      assert len(offered) <= 3
                       device.click(*keys["space"])
                       time.sleep(0.15)
                       actual = editor.get_text().strip()
