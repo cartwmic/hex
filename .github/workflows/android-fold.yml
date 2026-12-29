@@ -11,6 +11,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release download fold-0.2.4-2 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D new
+          echo "7b434ac8c9b67c0fab6fefdd47e39161ef68c9c2046032f75b8ae2233beaba6d  new/HexFold.apk" | sha256sum -c -
           gh release download fold-0.2.4-1 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
           echo "a57b3519c53d8d77a4ebb68e5a00fd7ff414aa13c6e3a1c2e3855208f635c78c  old/HexFold.apk" | sha256sum -c -
       - run: |
@@ -109,6 +111,44 @@ jobs:
           assert pinned.wait()
           capture("pinned.png")
           print("Pinned sample in first release", flush=True)
+          from subprocess import check_output
+          def check_install(version):
+              state = check_output(["adb", "shell", "dumpsys", "package", package], text=True)
+              assert f"versionCode={version} " in state
+              assert "android.permission.RECORD_AUDIO: granted=true" in state
+              assert check_output(["adb", "shell", "settings", "get", "secure", "default_input_method"], text=True).strip() == service
+              print("Installed version", version, "with microphone permission and selected keyboard", flush=True)
+          check_install(7)
+          check_call(["adb", "install", "-r", "new/HexFold.apk"])
+          check_install(8)
+          shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
+          settings()
+          assert device(text=width).wait()
+          capture("after.png")
+          practice()
+          def qleft():
+              return device(descriptionMatches="[Qq]").info["bounds"]["left"]
+          small = qleft()
+          assert small > 180, small
+          device(description="Clipboard").click()
+          assert pinned.wait()
+          capture("retained.png")
+          device(description="Done").click()
+          first = bounds("Clipboard")
+          enter("hel")
+          assert first == bounds("Clipboard")
+          capture("right.png")
+          device(description="Use full width").click()
+          assert device(description="Turn on right thumb").wait()
+          assert qleft() < 30
+          assert first == bounds("Clipboard")
+          capture("wide.png")
+          device(description="Turn on right thumb").click()
+          assert device(description="Use full width").wait()
+          assert qleft() == small
+          assert first == bounds("Clipboard")
+          assert device(className="android.widget.EditText", textMatches="(?i)hel").exists
+          print("Preserved", width, "pinned history, text and clipboard position through toggles")
           PY
       - name: Save emulator evidence
         if: always()
