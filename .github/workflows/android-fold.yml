@@ -69,6 +69,7 @@ jobs:
           package = "ly.anoma.hex.fold"
           service = package + "/ly.anoma.hex.keyboard.HexKeyboard"
           select(package, service)
+          enter("hi")
           device.press("back")
           device(text="Done").click()
           def settings():
