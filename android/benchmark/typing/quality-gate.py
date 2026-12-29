@@ -359,7 +359,11 @@ def context_trial(report):
                 first = scores[0][1]
                 if baseline in candidates:
                     # Reuse the keyboard's two-nat margin between competing readings.
-                    trial = first if scores[0][0] - scores[1][0] >= 2 else typed
+                    agreed = first == baseline and any(first[:i]+first[i+1:] == typed for i in range(len(first)))
+                    trial = first if agreed or scores[0][0] - scores[1][0] >= 2 else typed
+                    if group == "context":
+                        import sys
+                        print(before, typed, scores, trial, file=sys.stderr)
             print(group, typed, expected, baseline, trial, first, round(wall, 3), round(cpu, 3),
                   original, round(elapsed, 3), expected in offers.split("|"), expected in old.split("|"), round(int(nanos)/1e6, 3), sep="\t")
 
