@@ -1192,7 +1192,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             trail.begin(List(st.count) { floatArrayOf(st.drawn[it].toFloat(), (st.ys[it] + rows.top).toFloat()) })
             preview.next()
         }
-        swipe?.let { s -> preview.schedule(st, s.reader, grid, s.previous) { words -> if (swipe === s) ime.engine.swipePreview(words) } }
+        swipe?.let { s -> preview.schedule(st, s.reader, swipeGrid(grid), s.previous) { words -> if (swipe === s) ime.engine.swipePreview(words) } }
         return true
     }
 
@@ -1202,7 +1202,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         forgetStroke(); preview.next(); trail.fade()
         if (st == null || s == null) return
         val grid = geometry() ?: run { ime.engine.cancelSwipe(); return }
-        val readings = s.reader.ranked(s.reader.decode(st.xs, st.ys, st.ts, st.count, grid, s.previous, 8).candidates)
+        val readings = s.reader.ranked(s.reader.decode(st.xs, st.ys, st.ts, st.count, swipeGrid(grid), s.previous, 8).candidates)
         val letter = key?.let { slidTap(st, it, grid) }
         if (key != null && letter != null && readings.firstOrNull()?.let { startsAndEnds(it, letter) } != true) {
             // A tap that slid ("a" dragged a little too far and back): its letter goes in as a tap's would.
@@ -1316,6 +1316,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         return KeyRect(bars.minOf { it.left + it.paddingLeft - shiftPx(it).toDouble() }, top,
             bars.maxOf { it.right - it.paddingRight - shiftPx(it).toDouble() }, top + spaceKey.height - spaceKey.paddingTop - spaceKey.paddingBottom)
     }
+    private fun swipeGrid(grid: KeyGrid) = ThumbWidth.swipeGrid(grid, density, width < host.width - host.paddingLeft - host.paddingRight)
+
     private fun geometry(): KeyGrid? {
         grid?.let { return it }
         // The pitch from the layout's own first two keys and the row under them: on AZERTY, q, w and a sit on
