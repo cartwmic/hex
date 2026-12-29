@@ -1,7 +1,7 @@
 name: English CPU dictation
 on:
   push:
-    branches: [android-read-speech]
+    branches: [android-read-mirror]
 permissions:
   contents: read
 jobs:
@@ -19,19 +19,28 @@ jobs:
           mkdir wavs
           head -1 corpus.tsv > selected
           printf '%s\n' 'LibriSpeech ASR corpus, Panayotov et al. https://www.openslr.org/12/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ Selected excerpts converted to mono WAV.' > credits.txt
+          python3 -m pip install pyarrow
           for group in clean other; do
-            curl --retry 2 -fsSL "https://www.openslr.org/resources/12/test-$group.tar.gz" -o "test-$group.tar.gz"
-            if [[ "$group" == clean ]]; then digest=32fa31d27d2e1cad72775fee3f4849a9; else digest=fb5a50374b501bb3bac4815ee91d3135; fi
-            echo "$digest  test-$group.tar.gz" | md5sum -c -
-            tar xzf "test-$group.tar.gz"
-            cat LibriSpeech/test-"$group"/*/*/*.trans.txt | LC_ALL=C sort | awk -F- '!seen[$1]++ && ++n<=24' > records
-            while read -r id sentence; do
-              IFS=- read -r reader chapter rest <<< "$id"
-              sox -R "LibriSpeech/test-$group/$reader/$chapter/$id.flac" -r 16000 -c 1 -b 16 "wavs/$id.wav"
-              printf '%s\ten\treader\t0\t%s\t%s\n' "$id" "$group" "$sentence" >> selected
-              echo "$id en" >> list
-            done < records
+            curl --retry 2 -fsSL "https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/all/test.$group/0000.parquet" -o "$group.parquet"
           done
+          echo '7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0  clean.parquet' | sha256sum -c -
+          echo '38e0c86a8104585c577badd707ca4331e20fa2c645f46180af0b7bcdecff9249  other.parquet' | sha256sum -c -
+          python3 - <<'PYTHON'
+          import pyarrow.parquet as pq, subprocess
+          with open('list','w') as out, open('selected','a') as refs:
+              for group in ('clean','other'):
+                  table=pq.read_table(group+'.parquet')
+                  ids=table['id'].to_pylist()
+                  by_reader={}
+                  for i in sorted(range(len(ids)),key=lambda i:ids[i]):
+                      by_reader.setdefault(ids[i].split('-')[0],i)
+                  for i in list(by_reader.values())[:24]:
+                      name=ids[i]
+                      audio=table['audio'][i].as_py()['bytes']
+                      subprocess.run(['sox','-R','-t','flac','-','-r','16000','-c','1','-b','16','wavs/'+name+'.wav'],input=audio,check=True)
+                      print(name,'en',file=out)
+                      print(name,'en','reader',0,group,table['text'][i].as_py(),sep='\t',file=refs)
+          PYTHON
           test "$(wc -l < list)" -eq 48
           mv selected corpus.tsv
           sha256sum wavs/*.wav > digests.txt
