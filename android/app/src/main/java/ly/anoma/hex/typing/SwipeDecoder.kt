@@ -90,6 +90,8 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
         val straightAngle: Double = 20.0,
         val traceWeight: Double = 0.0,
         val localTurn: Boolean = false,
+        val translate: Boolean = false,
+        val duration: Boolean = false,
     ) {
         /** -ln of a point landing [squared] pitches² from a key's centre under a tight and a stray spread; 0 at the centre. */
         fun cost(squared: Double, sigma: Double, straying: Double): Double {
@@ -245,11 +247,21 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
             val from = offsets[c]; val to = offsets[c + 1]; val m = to - from
             for (v in from until to) { val k = sequence[v]; vx[v - from] = keys.x[k]; vy[v - from] = keys.y[k] }
             resample(vx, vy, m, lengths[c], templateX, templateY)
+            if (p.translate) {
+                val dx = (gesture.pointsX.average() - templateX.average()) * 0.5
+                val dy = (gesture.pointsY.average() - templateY.average()) * 0.5
+                for (i in 0 until samples) { templateX[i] += dx; templateY[i] += dy }
+            }
             val location = if (aligned) warpedDistance(gesture.pointsX, gesture.pointsY, templateX, templateY, band, rowA, rowB)
                 else meanSquaredDistance(gesture.pointsX, gesture.pointsY, templateX, templateY)
             val shape = shapeDistance(gesture.shapeX, gesture.shapeY, templateX, templateY)
             val evidence = if (aligned) evidenceCost(vx, vy, m, gesture, p, evidenceA, evidenceB) else 0.0
-            var trace = 0.0
+            var trace = if (p.duration && aligned && times != null) {
+                val duration = times[count - 1] - times[0]
+                val expected = 0.07 * (m - 1) + 0.018 * lengths[c]
+                val delta = ln((duration + 0.01) / (expected + 0.01))
+                3 * delta * delta
+            } else 0.0
             if (aligned && p.traceWeight > 0) {
                 for (i in 0 until samples) rowA[i] = 0.0
                 var a = rowA

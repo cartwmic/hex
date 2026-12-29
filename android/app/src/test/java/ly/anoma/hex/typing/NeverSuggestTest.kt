@@ -638,19 +638,23 @@ class NeverSuggestTest {
         val reader = swipeReader("en")
         val model = reader.model
         val p = SwipeDecoder.Parameters()
+        val close = p.copy(evidenceSpacing = 0.5, evidenceGuard = 0.4)
         val options = linkedMapOf(
             "now" to p,
-            "boost" to p.copy(lmWeight = 1.6),
-            "strong" to p.copy(lmWeight = 2.1),
-            "prior" to p.copy(lmWeight = 1.3),
-            "softBoost" to p.copy(lmWeight = 1.6, straightKeyCost = 0.6, cornerKeyCost = 0.6),
-            "space" to p.copy(evidenceSpacing = 0.5, evidenceGuard = 0.4),
-            "end" to p.copy(endSigma = 0.55, startSigma = 0.45),
-            "align" to p.copy(traceWeight = 3.0),
-            "lessShape" to p.copy(shapeWeight = 12.0),
-            "lessLocation" to p.copy(locationWeight = 14.0),
-            "offset" to p.copy(),
-            "turn" to p.copy(evidenceSigma = 0.5)
+            "base" to close,
+            "physical" to close,
+            "symmetric" to close,
+            "weak" to close.copy(lmWeight = 0.7),
+            "shape" to close.copy(shapeWeight = 120.0),
+            "time" to close.copy(dwellFrom = 1.6, dwellFull = 2.2),
+            "sharp" to close.copy(evidenceSigma = 0.22),
+            "lock" to close.copy(locationWeight = 50.0),
+            "translate" to close.copy(translate = true),
+            "offset" to close,
+            "slant" to close,
+            "duration" to close.copy(duration = true),
+            "align" to close.copy(band = 0.22),
+            "slower" to close.copy(samples = 48)
         ).mapValues { SwipeReader(SpatialDecoder(model), it.value).also { r -> r.prepare(false) } }
         for (width in listOf(250, 200)) {
             val pitch = (width - 3.8) / 10
@@ -668,8 +672,17 @@ class NeverSuggestTest {
                     val ys = DoubleArray(points.size) { points[it][1] * 58.9 }
                     val ts = DoubleArray(points.size) { points[it][2] }
                     val got = options.map { (k, r) ->
-                        val x = if (k == "offset") DoubleArray(xs.size) { xs[it] - (width - xs[it]) * 0.04 } else xs
-                        val result = r.ranked(r.decode(x, ys, ts, xs.size, adjusted, previous, 8).candidates)
+                        val x = when (k) {
+                            "offset" -> DoubleArray(xs.size) { xs[it] - (width - xs[it]) * 0.015 }
+                            "slant" -> DoubleArray(xs.size) { xs[it] - (width - xs[it]) * 0.015 + (90 - ys[it]) * 0.035 }
+                            else -> xs
+                        }
+                        val g = when (k) {
+                            "physical" -> KeyGrid(layout.centres, 40.0, 58.9)
+                            "symmetric" -> KeyGrid(layout.centres, 45.0, 45.0)
+                            else -> adjusted
+                        }
+                        val result = r.ranked(r.decode(x, ys, ts, xs.size, g, previous, 8).candidates)
                         k + "=" + result.indexOf(word)
                     }.joinToString(" ")
                     println("Replay $width ${cols[0]} ${cols[1]} ${word.length} $got")
