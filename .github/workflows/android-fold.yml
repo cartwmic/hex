@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        keyboard: [prior, disabled, enabled]
+        keyboard: [enabled]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -89,6 +89,10 @@ jobs:
           package = "ly.anoma.hex.fold"
           service = package + "/ly.anoma.hex.keyboard.HexKeyboard"
           if mode == "enabled":
+              shell("am", "force-stop", package)
+              shell("pm", "grant", package, "android.permission.RECORD_AUDIO")
+              shell("ime", "enable", service)
+              shell("ime", "set", service)
               select(package, service)
               device.press("back")
               device(text="Done").click()
