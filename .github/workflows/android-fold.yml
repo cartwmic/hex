@@ -216,6 +216,11 @@ jobs:
           layout("wide-right", "thumb")
           device(description="Use full width").click()
           layout("wide-full", "full")
+          device(className="android.widget.EditText").set_text("")
+          device(description="Clipboard").long_click()
+          assert device(className="android.widget.EditText", textMatches="(?i)hel").wait(timeout=5)
+          capture("paste-after-switch.png")
+          print("Held clipboard pasted the existing clip once after switching layouts")
           PY
       - name: Save emulator evidence
         if: always()
