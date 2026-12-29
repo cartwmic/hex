@@ -343,9 +343,17 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
     private fun decision() = decision ?: run {
         val typed = lookup(token.lowercase())
         val initial = decoder.decide(typed, taps, previous, suggestSwearWords, letterSpaces, shifted())
-        if (model.language != "en" || token != typed || initial.readings.isEmpty() || model.index(typed) >= 0 ||
+        if (model.language != "en" || token != typed || typed.length < 3 || taps.size != typed.length ||
+            typed.any { !it.isLetter() || model.code(it) == 0 } || blocked(typed) || model.index(typed) >= 0 ||
             model.known(typed) || decoder.personal?.owns(typed) == true || initial.replace?.contains(' ') == true) initial
-        else decoder.resolve(initial, typed, earlierWords())
+        else {
+            val earlier = earlierWords()
+            val readings = if (initial.readings.isEmpty() && typed.length >= ShiftedHand.MIN_LETTERS) {
+                decoder.alternatives(typed, taps, previous, emptyList(), suggestSwearWords, initial)
+                    .takeIf { it.singleOrNull()?.text?.length == typed.length + 1 }.orEmpty()
+            } else initial.readings
+            if (readings.isEmpty()) initial else decoder.resolve(initial.copy(readings = readings), typed, earlier)
+        }
     }.let(::guarded).also { decision = it }
     // The word's taps moved by one key, read on the drawn keys whether or not Adaptive touch reads [taps] on your own, made
     // only when the decoder asks; null while Whole word one key off is off or a tap's place on the keys isn't known.

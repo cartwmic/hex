@@ -216,14 +216,14 @@ internal class SpatialDecoder(val model: TypingModel) {
     }
 
     private fun contextLift(word: Int, earlier: List<Int>): Double {
-            if (word < 0) return 0.0
-            var lift = 0.0
-            for (other in earlier) {
-                lift = maxOf(lift, model.unigramCost(word) - model.languageCost(other, word),
-                    model.unigramCost(other) - model.languageCost(word, other))
-            }
-            return lmWeight * lift
+        if (word < 0) return 0.0
+        var lift = 0.0
+        for (other in earlier) {
+            lift = maxOf(lift, model.unigramCost(word) - model.languageCost(other, word),
+                model.unigramCost(other) - model.languageCost(word, other))
         }
+        return lmWeight * lift
+    }
 
     /** Only promote a reading already offered by the spatial decoder. Competing readings
      * must lose by the same margin as a normal correction, after sentence context. */
@@ -240,7 +240,13 @@ internal class SpatialDecoder(val model: TypingModel) {
         // plausible reading of those taps can also win if no letter was omitted.
         val aligned = runner == null && typed.length == best.text.length && typed.length >= ShiftedHand.MIN_LETTERS &&
             typed.zip(best.text).count { (a, b) -> a != b } > 1
-        return if (supported || aligned) Decision(best.text, ranked) else initial
+        val swapped = runner == null && best.text.length == typed.length + 1 &&
+            (0 until typed.lastIndex).any { i ->
+                if (typed[i] == typed[i + 1]) return@any false
+                val restored = typed.replaceRange(i, i + 2, "${typed[i + 1]}${typed[i]}")
+                best.text.indices.any { best.text.removeRange(it, it + 1) == restored }
+            }
+        return if (supported || aligned || swapped) Decision(best.text, initial.readings) else initial
     }
 
     fun alternatives(typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>, swears: Boolean,
