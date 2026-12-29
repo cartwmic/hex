@@ -634,6 +634,24 @@ class NeverSuggestTest {
 
     // Keyboard › Swipe typing's decoder (SwipeDecoder, iPhone Hex's port) on the bundled models, with straight strokes
     // through the centres of a word's keys as KeyPlaneView lays them out (the Pixel 8's 107 x 155 px pitch).
+    @Test fun swipeWidths() {
+        val reader = swipeReader("en")
+        val words = "about above after again almost along already also always another around away back because before being better both bring call came change check child city close come could country course days different down each early even every family feel find first follow food friend from give good great group hand have head help here home house important into just keep kind know land large last late learn left letter life like line little long look made make many mean might more most must name need never next night number often only open other over part people place play point read right said same school second seem should small some something sound start still such take tell than that their them then there these they thing think this those three through time together under until very want water well went were what when where which while will with word work world would write years your".split(" ")
+        for (width in listOf(400, 280, 200)) {
+            val pitch = width / 10.0
+            val layout = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(p.x * pitch / grid.pitchX, p.y) }, pitch, grid.pitchY)
+            val random = java.util.Random(123)
+            val hits = words.count { word ->
+                val noisy = KeyGrid(layout.centres.mapValues { (_, p) ->
+                    KeyPoint(p.x + random.nextGaussian() * 9, p.y + random.nextGaussian() * 9)
+                }, pitch, grid.pitchY)
+                val (xs, ys, ts) = swipe(word, noisy, step = 5.0, pauses = emptySet())
+                reader.ranked(reader.decode(xs, ys, ts, xs.size, layout, null, 4).candidates).firstOrNull() == word
+            }
+            println("SwipeProbe width=$width hits=$hits total=${words.size}")
+        }
+    }
+
     private fun swipeGrid(language: String): KeyGrid {
         val rows = ly.anoma.hex.keyboard.KeyboardLetters.rows(language)
         val columns = maxOf(rows[0].length, rows[1].length)
