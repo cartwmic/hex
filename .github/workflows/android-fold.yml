@@ -125,14 +125,18 @@ jobs:
           device(textContains="Split keyboard when unfolded").click()
           practice()
           left = device(descriptionMatches="[Qq]").info["bounds"]["left"]
-          assert left > 0, left
+          assert left >= 180, left
           capture("thumb.png")
           enter("hel")
           device.press("back")
           shell("wm", "size", "1440x1560")
           settings()
           practice()
-          assert device(descriptionMatches="[Gg]").count == 2
+          t = device(descriptionMatches="[Tt]").info["bounds"]
+          y = device(descriptionMatches="[Yy]").info["bounds"]
+          assert y["left"] - t["right"] > t["right"] - t["left"], (t, y)
+          device(className="android.widget.EditText").set_text("")
+          enter("hey")
           capture("split.png")
           print("Right thumb on cover and split on wide display")
           assert pasted
