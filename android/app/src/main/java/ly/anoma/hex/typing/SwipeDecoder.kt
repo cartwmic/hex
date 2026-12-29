@@ -616,9 +616,9 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
 /** What a swipe reads as for one language, as the keyboard offers it: [SwipeDecoder]'s readings of the
  * model, English's contractions and your own words, ranked with a rare name costing more. [prepare] on the
  * main thread before a swipe; [decode] and [ranked] may then run on any thread. */
-internal class SwipeReader(private val spatial: SpatialDecoder) {
+internal class SwipeReader(private val spatial: SpatialDecoder, tuning: SwipeDecoder.Parameters = SwipeDecoder.Parameters()) {
     val model get() = spatial.model
-    private val decoder = SwipeDecoder(spatial.model)
+    private val decoder = SwipeDecoder(spatial.model, tuning)
     private var builtFrom: PersonalWords? = null
     private var built = false
 
