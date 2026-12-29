@@ -14,11 +14,12 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir new
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/964614030" -H "Accept: application/octet-stream" > new/HexFold.apk
-          echo "c6f651e2ffa0cc35428929e45ae5613f1b8cc484de223194aba9583b72cee711  new/HexFold.apk" | sha256sum -c -
-          gh release download fold-0.2.4-5 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
-          echo "985fb7ed5f550e65903c81e56450869512783c9ed90a85cfa2811a0ca2db8041  old/HexFold.apk" | sha256sum -c -
+          mkdir old new
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/964614030" -H "Accept: application/octet-stream" > old/HexFold.apk
+          echo "c6f651e2ffa0cc35428929e45ae5613f1b8cc484de223194aba9583b72cee711  old/HexFold.apk" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/964737561" -H "Accept: application/octet-stream" > new/HexFold.apk
+          echo "4569d7f9d20d86c67e3cb1892b9df6627e46702d4ceb8e5432f3a9b03d442c3c  new/HexFold.apk" | sha256sum -c -
+          wc -c old/HexFold.apk new/HexFold.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: signed-pair
@@ -140,13 +141,35 @@ jobs:
               assert "android.permission.RECORD_AUDIO: granted=true" in state
               assert check_output(["adb", "shell", "settings", "get", "secure", "default_input_method"], text=True).strip() == service
               print("Installed version", version, "with microphone permission and selected keyboard", flush=True)
-          check_install(11)
-          check_call(["adb", "install", "-r", "new/HexFold.apk"])
           check_install(12)
+          check_call(["adb", "install", "-r", "new/HexFold.apk"])
+          check_install(13)
           shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
           settings()
           assert device(text=width).wait()
           capture("after.png")
+          import xml.etree.ElementTree as ET
+          def checked():
+              for node in ET.fromstring(device.dump_hierarchy()).iter("node"):
+                  if node.get("checkable") == "true" and any(x.get("text") == "Use sentence context" for x in node.iter("node")):
+                      return node.get("checked") == "true"
+              raise AssertionError("Sentence switch unavailable")
+          for _ in range(6):
+              if device(text="Time sentence context").exists: break
+              device.swipe_ext("up", scale=0.35)
+          assert not checked()
+          device(text="Time sentence context").click()
+          result = device(textContains="ms per word")
+          assert result.wait(timeout=30)
+          print("Local sample", result.get_text(), flush=True)
+          capture("timed.png")
+          assert not checked()
+          device(text="Use sentence context").click()
+          assert checked()
+          capture("enabled.png")
+          device(text="Use sentence context").click()
+          assert not checked()
+          print("Context defaults off and timing preserves the switch", flush=True)
           practice()
           def qleft():
               return device(descriptionMatches="[Qq]").info["bounds"]["left"]
