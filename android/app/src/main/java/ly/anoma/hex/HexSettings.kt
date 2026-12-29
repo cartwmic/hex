@@ -54,6 +54,7 @@ import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.TypingPreferences
 import ly.anoma.hex.keyboard.ThumbWidth
+import ly.anoma.hex.keyboard.SplitKeys
 import ly.anoma.hex.updates.Updates
 import ly.anoma.hex.words.ImportedWordsRows
 import ly.anoma.hex.words.WordReplacementsPage
@@ -457,9 +458,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 value = if (customHeight != null) stringResource(R.string.custom_height_percent, customHeight) else stringResource(height.label),
                                 action = { open(Page.Height) })
                             Rule()
-                            val rightThumb = remember(revision) { typing.rightThumb }
+                            val wide = SplitKeys.applies(LocalConfiguration.current)
+                            val rightThumb = remember(revision, wide) { typing.rightThumb(wide) }
                             Toggle(stringResource(R.string.fold_thumb), stringResource(R.string.fold_thumb_detail), rightThumb) {
-                                typing.rightThumb = it
+                                typing.setRightThumb(wide, it)
                             }
                             if (rightThumb) {
                                 var width by remember(revision) { mutableIntStateOf(typing.thumbWidth) }

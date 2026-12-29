@@ -173,8 +173,8 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.SWIFTKEY_LAYOUT) engine.swiftKeyLayoutChanged()
         if (key == TypingPreferences.COMPACT_GERMAN) engine.compactGermanChanged()
         if (key == TypingPreferences.HUNGARIAN_QWERTY) engine.hungarianQwertyChanged()
-        if (key == TypingPreferences.SPLIT_UNFOLDED) engine.splitChanged()
-        if (key == TypingPreferences.RIGHT_THUMB || key == TypingPreferences.THUMB_WIDTH ||
+        if (key == TypingPreferences.SPLIT_UNFOLDED || key == TypingPreferences.WIDE_THUMB) engine.splitChanged()
+        if (key == TypingPreferences.RIGHT_THUMB || key == TypingPreferences.WIDE_THUMB || key == TypingPreferences.THUMB_WIDTH ||
             key == TypingPreferences.SPLIT_UNFOLDED) {
             view?.requestLayout()
             view?.toolsChanged()

@@ -253,9 +253,16 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         edit.putLong(VOCABULARY_RESET, vocabularyRevision + 1).apply()
     }
 
-    var rightThumb: Boolean
-        get() = prefs.getBoolean(RIGHT_THUMB, false)
-        set(value) { prefs.edit().putBoolean(RIGHT_THUMB, value).apply() }
+    // Before separate choices, a saved thumb layout applied to both displays unless split was enabled.
+    fun rightThumb(wide: Boolean): Boolean {
+        val cover = prefs.getBoolean(RIGHT_THUMB, false)
+        return if (wide) prefs.getBoolean(WIDE_THUMB, cover && !splitUnfolded) else cover
+    }
+    fun setRightThumb(wide: Boolean, on: Boolean) {
+        val edit = prefs.edit()
+        if (!wide && !prefs.contains(WIDE_THUMB)) edit.putBoolean(WIDE_THUMB, rightThumb(true))
+        edit.putBoolean(if (wide) WIDE_THUMB else RIGHT_THUMB, on).apply()
+    }
     var thumbWidth: Int
         get() = prefs.getInt(THUMB_WIDTH, 300)
         set(value) { prefs.edit().putInt(THUMB_WIDTH, value).apply() }
@@ -263,7 +270,11 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
      * halves at the sides ([ly.anoma.hex.keyboard.SplitKeys], #4636). Off by default. */
     var splitUnfolded: Boolean
         get() = prefs.getBoolean(SPLIT_UNFOLDED, false)
-        set(value) { prefs.edit().putBoolean(SPLIT_UNFOLDED, value).apply() }
+        set(value) {
+            val edit = prefs.edit().putBoolean(SPLIT_UNFOLDED, value)
+            if (value || !prefs.contains(WIDE_THUMB)) edit.putBoolean(WIDE_THUMB, false)
+            edit.apply()
+        }
     /** Labs › Keyboard › Hold space: what a still hold of the space bar does ([HoldSpace]). Its slide to move the
      * cursor, and a press that types its space, are unchanged. Change language until another is chosen, which is the
      * lab off; the older Hold space to move the cursor switch (on: Move the cursor) stands while none was. */
@@ -455,6 +466,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val AUTOMATIC_WORDS = "automaticWords"
         const val VOCABULARY = "vocabulary."
         const val VOCABULARY_RESET = "vocabularyReset"
+        const val WIDE_THUMB = "wideRightThumb"
         const val RIGHT_THUMB = "rightThumb"
         const val THUMB_WIDTH = "thumbWidthDp"
         const val SPLIT_UNFOLDED = "splitUnfolded"

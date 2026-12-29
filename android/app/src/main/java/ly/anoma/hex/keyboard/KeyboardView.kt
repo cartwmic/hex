@@ -62,16 +62,17 @@ internal class KeyboardView(context: Context, private val ime: HexKeyboard, val 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val prefs = ime.feedback
-        val split = prefs.splitUnfolded && SplitKeys.applies(resources.configuration)
+        val wide = SplitKeys.applies(resources.configuration)
         val available = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         val margin = ThumbWidth.margin(available, resources.displayMetrics.density, prefs.thumbWidth,
-            prefs.rightThumb && !split && !keys.emojiOpen)
+            prefs.rightThumb(wide) && !keys.emojiOpen)
         (keys.layoutParams as LayoutParams).leftMargin = margin
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun showPage(page: KeyboardPage) {
         keys.showPage(page)
+        strip.pageChanged(page)
         resizeMenu()
         // What TalkBack names the keyboard as it appears, as Gboard's "English (US) (QWERTY)".
         val title = context.getString(R.string.keyboard_pane, page.language.label)
