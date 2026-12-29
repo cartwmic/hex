@@ -94,6 +94,9 @@ jobs:
               shell("ime", "enable", service)
               shell("ime", "set", service)
               select(package, service)
+              for letter in ["h", "i"]:
+                  device(descriptionMatches="(?i)" + letter).click()
+              assert device(className="android.widget.EditText", textMatches="(?i)hi").wait()
               device.press("back")
               device(text="Done").click()
               if device(text="Dictate").wait(timeout=3):
