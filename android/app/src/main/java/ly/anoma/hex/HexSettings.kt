@@ -433,13 +433,39 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         }
                         Card {
                             val action = modelAction(model)
-                            Entry(stringResource(R.string.model_title), modelStatus(model), action?.let { stringResource(it) } ?: "",
+                            Entry("Whisper Small · 190 MB", modelStatus(model), action?.let { stringResource(it) } ?: "",
                                 if (action != null) download else null)
+                            Rule()
+                            val turbo = ModelStore.turbo.state.collectAsState().value
+                            val selected = remember(revision) { speech.turbo }
+                            val title = "Whisper Turbo · ${ModelStore.turbo.megabytes} MB"
+                            if (turbo == ModelStore.State.Ready) {
+                                Toggle(title, "Use for local speech instead of Small and Faster English. More accurate on synthetic speech, slower to process.", selected, noteLines = 5) {
+                                    speech.turbo = it
+                                }
+                                Entry("Remove Turbo", action = {
+                                    speech.turbo = false
+                                    ModelStore.turbo.delete(context)
+                                })
+                            } else {
+                                val note = when (turbo) {
+                                    is ModelStore.State.Loading -> "Downloading ${turbo.percent}%"
+                                    is ModelStore.State.Retry -> stringResource(fastEnglishProblem(turbo.problem))
+                                    ModelStore.State.WaitingForWifi -> "Waiting for Wi-Fi"
+                                    else -> "Fewer errors on synthetic speech. Slower than Small."
+                                }
+                                val downloadTurbo = modelAction(turbo)
+                                Entry(title, note, downloadTurbo?.let { stringResource(it) } ?: "",
+                                    if (downloadTurbo == null) null else ({
+                                        if (turbo == ModelStore.State.WaitingForWifi) ModelStore.turbo.useMobileData(context)
+                                        else ModelStore.turbo.download(context)
+                                    }), titleLines = 2, noteLines = 4)
+                            }
                             // Not while Automatic chooses among several languages: those dictations all use today's model.
                             // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
                             // true now: waiting for Wi-Fi, downloading, stopped, or in use.
                             val size = ModelStore.english.megabytes
-                            val line = if (!fastEnglish || listening) null else if (chosenForPhone) when (english) {
+                            val line = if (selected || !fastEnglish || listening) null else if (chosenForPhone) when (english) {
                                 ModelStore.State.Ready -> stringResource(R.string.fast_english_chosen)
                                 ModelStore.State.WaitingForWifi -> stringResource(R.string.fast_english_chosen_waiting, size)
                                 is ModelStore.State.Loading -> stringResource(R.string.fast_english_chosen_loading, size, english.percent)

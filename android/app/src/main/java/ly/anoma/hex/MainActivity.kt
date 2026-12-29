@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
             contentResolver.registerContentObserver(Settings.Secure.getUriFor(name), false, changed)
         refresh()
         ModelStore.small.refresh(this)
+        ModelStore.turbo.refresh(this)
         ModelStore.english.refresh(this)
         setContent {
             HexTheme {

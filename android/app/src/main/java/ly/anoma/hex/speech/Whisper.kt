@@ -193,16 +193,16 @@ internal object SpeechModel {
     }
 
     private fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
-        val small = load(app)
+        val model = load(app)
         ensurePool()
         decodeStarts()
         // whisper.cpp's timings belong to this decode only once one ran; with no model they are an earlier one's.
         if (handle != 0L) whisperRan = true
-        var bytes = if (handle != 0L) Whisper.decode(handle, small, pcm, count, threads, language, translate, prompt, job) else null
+        var bytes = if (handle != 0L) Whisper.decode(handle, model == ModelStore.small, pcm, count, threads, language, translate, prompt, job) else null
         // Unusable downloaded weights are removed and fall back to the bundled model.
-        if (bytes == null && small && abandoned != job) {
+        if (bytes == null && model != null && abandoned != job) {
             unload()
-            ModelStore.small.delete(app)
+            model.delete(app)
             if (open(app, null)) { whisperRan = true; bytes = Whisper.decode(handle, false, pcm, count, threads, language, translate, prompt, job) }
         }
         return bytes?.decodeToString()?.trim()
@@ -215,20 +215,20 @@ internal object SpeechModel {
      * that thread's name, which is how the core sampler finds them, and frees it afterwards: no worker the test made,
      * pinned or not, outlives the run, and dictation makes its own pool again on its own thread when it next starts. */
     @Synchronized fun measure(app: Context, pcm: ShortArray, threads: Int, pool: Int, mask: Long, job: Long): Measured? {
-        val small = load(app)
+        val model = load(app)
         if (handle == 0L) return null
         try {
             Whisper.threadPool(handle, 0, 0)
             if (pool > 0 && !Whisper.threadPool(handle, pool, mask)) return null
             val cpu = android.os.Process.getElapsedCpuTime()
             val started = System.nanoTime()
-            val bytes = Whisper.decode(handle, small, pcm, pcm.size, threads, "en", false, null, job)
+            val bytes = Whisper.decode(handle, model == ModelStore.small, pcm, pcm.size, threads, "en", false, null, job)
             val wall = (System.nanoTime() - started) / 1_000_000
             val processor = android.os.Process.getElapsedCpuTime() - cpu
             val timings = Whisper.timings()
             keep()
             return if (bytes == null || timings == null) null
-                else Measured(small, wall, processor, timings, bytes.decodeToString().trim())
+                else Measured(model != null, wall, processor, timings, bytes.decodeToString().trim())
         } finally {
             // This run's pool goes, whatever the decode did: its workers exit (they were pinned on a fast-cores run), and the
             // thread that measured had its own affinity put back by decode. Dictation's next start makes its pool again.
@@ -260,18 +260,25 @@ internal object SpeechModel {
 
     @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish() }
 
-    /** Returns whether the downloaded model is the one loaded. */
-    private fun load(app: Context): Boolean {
-        val installed = ModelStore.small.installed(app)?.absolutePath
-        if (handle != 0L && loaded == (installed ?: "")) return installed != null
+    /** Turbo needs the full encoder window. Only Small uses the shorter window. */
+    private fun load(app: Context): ModelStore? {
+        val preferences = SpeechPreferences(app)
+        val model = if (preferences.turbo) ModelStore.turbo else ModelStore.small
+        val installed = model.installed(app)?.absolutePath
+        if (handle != 0L && loaded == (installed ?: "") && installed != null) return model
+        if (handle != 0L && loaded == "" && installed == null && !preferences.turbo) return null
         unload(); freeEnglish()
-        val path = ModelStore.small.verified(app)?.absolutePath
+        val path = model.verified(app)?.absolutePath
         if (path != null) {
-            if (open(app, path)) return true
-            ModelStore.small.delete(app)
+            if (open(app, path)) return model
+            model.delete(app)
+        }
+        if (model == ModelStore.turbo) {
+            preferences.turbo = false
+            return load(app)
         }
         open(app, null)
-        return false
+        return null
     }
 
     private fun open(app: Context, path: String?): Boolean {

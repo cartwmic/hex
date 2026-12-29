@@ -623,13 +623,13 @@ class HexKeyboard : InputMethodService() {
      * email or number field, a terminal's, or one that asks not to be learned from. Nothing read is kept or logged. */
     private fun dictationOptions(): SpeechOptions {
         val options = preferences.options(nextEnglish)
+        val editor = currentInputEditorInfo ?: return options
+        val kind = FieldTyping.of(editor.inputType, editor.imeOptions)
+        if (!FieldWords.allowed(kind.secure, kind.words, kind.keyEvents, kind.learns)) return options
         if (!options.translate) ly.anoma.hex.ServerSettingsStore.active(this)?.let {
             return options.copy(server = it)
         }
         if (!preferences.fieldWords) return options
-        val editor = currentInputEditorInfo ?: return options
-        val kind = FieldTyping.of(editor.inputType, editor.imeOptions)
-        if (!FieldWords.allowed(kind.secure, kind.words, kind.keyEvents, kind.learns)) return options
         val ic = currentInputConnection ?: return options
         // Each read waits on the app's main thread (up to 2 s) before the microphone opens, so the selection is asked
         // for only while the one the field last reported is unknown or not empty, as KeyboardEngine does.
