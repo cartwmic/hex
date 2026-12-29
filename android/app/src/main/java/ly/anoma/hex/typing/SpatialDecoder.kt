@@ -234,7 +234,17 @@ internal class SpatialDecoder(val model: TypingModel) {
         val best = ranked.first()
         if (' ' in best.text || model.index(best.text) < 0) return initial
         val runner = ranked.getOrNull(1)
-        if (runner != null && runner.cost - best.cost < 2.0)
+        if (runner != null && previous >= 0) {
+            // A frequent word can win on popularity alone. With competing readings, require
+            // the preceding word itself to give the winner the usual correction margin.
+            fun support(reading: Reading): Double {
+                val word = model.index(reading.text)
+                if (word < 0) return 0.0
+                return lmWeight * (model.languageCost(-1, word) - model.languageCost(previous, word))
+            }
+            if (runner.cost - best.cost < 2.0 || support(best) - ranked.drop(1).maxOf(::support) < 2.0)
+                return Decision(null, ranked.map { candidate -> initial.readings.first { it.text == candidate.text } })
+        } else if (runner != null && runner.cost - best.cost < 2.0)
             return if (best.text == initial.replace) initial else initial.copy(replace = null)
         // A cluster of adjacent-key slips costs less than the same number of unrelated
         // edits. Require a single reading, with every substituted key in tap range.

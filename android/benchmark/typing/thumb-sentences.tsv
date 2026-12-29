@@ -1,0 +1,181 @@
+group	before	typed	expected
+context	For the lake crossing we rented a	bot	boat
+context	For the rainy hike I packed a	bot	boot
+context	For her birthday we bought a	cae	cake
+context	For the new phone I bought a	cae	case
+context	Before going out in the snow grab your	cot	coat
+context	Before buying the house we checked the	cot	cost
+context	For a picnic we walked to the	pak	park
+context	For the long hike I carried the	pak	pack
+context	For the soup place a bowl on the	plae	plate
+context	To get across the ocean we took a	plae	plane
+context	To eat the noodles I picked up a	fok	fork
+context	At the concert they played traditional	fok	folk
+context	To plant vegetables we prepared a raised	bedn	bed
+context	To shape the wire give it a	bedn	bend
+context	For the commute we caught the	trai	train
+context	For the painting supplies we used a	trai	tray
+context	To keep warm outdoors we started a	fie	fire
+context	When the download finished I opened the	fie	file
+context	To join the two dots draw a	lie	line
+context	For the spicy tacos squeeze a	lie	lime
+context	To go with the curry we cooked some	rie	rice
+context	For the trip downtown we booked a	rie	ride
+context	At the store I filled my shopping	cat	cart
+context	For the broken arm the doctor fitted a	cat	cast
+context	After the storm we reopened the	roed	road
+context	For the fishing trip I took my	roed	rod
+context	At the theater we met the lead	starr	star
+context	To reach the landing climb one more	starr	stair
+context	After eating that meal I felt	sik	sick
+context	To wash the dishes I filled the	sik	sink
+context	When I needed groceries I went to the	sho	shop
+context	When I was tying my laces I lost a	sho	shoe
+context	For the exam the teacher recorded a	grae	grade
+context	At the vineyard we tasted a	grae	grape
+context	Before takeoff please find your	sat	seat
+context	After the argument they had another	sat	spat
+context	The garden tunnel was dug by a	moe	mole
+context	To change apartments we had to	moe	move
+context	For the race we ran another	mie	mile
+context	For the gold rush they opened a	mie	mine
+context	For the beach castle we used wet	snd	sand
+context	When the message is ready tap	snd	send
+context	At the beach I watched a huge	wae	wave
+context	At the shop they raised the hourly	wae	wage
+context	To swim in fresh water head to the	lae	lake
+context	To pass the truck change to the left	lae	lane
+context	To connect the lamp we need more	wie	wire
+context	For dinner they brought a bottle of	wie	wine
+context	Before leaving the house check the	lok	lock
+context	Before buying the car take a closer	lok	look
+context	To deposit the check I went to the	bak	bank
+context	To identify the tree I examined the	bak	bark
+context	Before mailing the envelope check the	sel	seal
+context	Before the market closes I need to	sel	sell
+context	To cover my face I wore a	mak	mask
+context	To flag the right spot leave a	mak	mark
+context	For the tennis match bring a	bll	ball
+context	To call the class back ring the	bll	bell
+context	After the climb we reached the top of the	hll	hill
+context	After the ceremony we gathered in the	hll	hall
+multiple	Can you check the	schedylee	schedule
+multiple	We need to replace the	keybiarf	keyboard
+multiple	I took a photo of the	mointaim	mountain
+multiple	I will call you	tomirroe	tomorrow
+multiple	Please send the final	docunemt	document
+multiple	We should meet at the	statipm	station
+multiple	We are cooking dinner in the	kitcjem	kitchen
+multiple	The mechanic checked the	engimee	engine
+multiple	You can find it in the	drawrrd	drawers
+multiple	I am waiting for the	delivrru	delivery
+multiple	We ran out of clean	towrks	towels
+multiple	I left the keys in my	jackrtt	jacket
+multiple	We decided to ride the	bucyclee	bicycle
+multiple	The class begins in the	mornimgd	mornings
+multiple	She forgot her	passpirr	passport
+multiple	They closed the bridge for	repaiesd	repairs
+multiple	Can you lower the	volunee	volume
+multiple	We can share the	blamketd	blankets
+multiple	The driver missed the	exutd	exits
+multiple	Please wash the	vegrtabkes	vegetables
+multiple	We walked across the	brudgr	bridge
+multiple	I need to buy some	cofdre	coffee
+multiple	Check the weather for the	weekemf	weekend
+multiple	We need to charge the	tabketd	tablets
+multiple	I left a note on the	fridhr	fridge
+multiple	Please turn off the	lughta	lights
+multiple	The librarian recommended a	novrk	novel
+multiple	We walked through the	gardrnw	gardens
+multiple	I sent a message to the	managrrd	managers
+multiple	I took the kids to the	playgroumdx	playgrounds
+keep	For the lake crossing we rented a	boat	boat
+keep	For the rainy hike I packed a	boot	boot
+keep	For her birthday we bought a	cake	cake
+keep	For the new phone I bought a	case	case
+keep	Before going out in the snow grab your	coat	coat
+keep	Before buying the house we checked the	cost	cost
+keep	For a picnic we walked to the	park	park
+keep	For the long hike I carried the	pack	pack
+keep	For the soup place a bowl on the	plate	plate
+keep	To get across the ocean we took a	plane	plane
+keep	To eat the noodles I picked up a	fork	fork
+keep	At the concert they played traditional	folk	folk
+keep	To plant vegetables we prepared a raised	bed	bed
+keep	To shape the wire give it a	bend	bend
+keep	For the commute we caught the	train	train
+keep	For the painting supplies we used a	tray	tray
+keep	To keep warm outdoors we started a	fire	fire
+keep	When the download finished I opened the	file	file
+keep	To join the two dots draw a	line	line
+keep	For the spicy tacos squeeze a	lime	lime
+keep	To go with the curry we cooked some	rice	rice
+keep	For the trip downtown we booked a	ride	ride
+keep	At the store I filled my shopping	cart	cart
+keep	For the broken arm the doctor fitted a	cast	cast
+keep	After the storm we reopened the	road	road
+keep	For the fishing trip I took my	rod	rod
+keep	At the theater we met the lead	star	star
+keep	To reach the landing climb one more	stair	stair
+keep	After eating that meal I felt	sick	sick
+keep	To wash the dishes I filled the	sink	sink
+keep	When I needed groceries I went to the	shop	shop
+keep	When I was tying my laces I lost a	shoe	shoe
+keep	For the exam the teacher recorded a	grade	grade
+keep	At the vineyard we tasted a	grape	grape
+keep	Before takeoff please find your	seat	seat
+keep	After the argument they had another	spat	spat
+keep	The garden tunnel was dug by a	mole	mole
+keep	To change apartments we had to	move	move
+keep	For the race we ran another	mile	mile
+keep	For the gold rush they opened a	mine	mine
+keep	For the beach castle we used wet	sand	sand
+keep	When the message is ready tap	send	send
+keep	At the beach I watched a huge	wave	wave
+keep	At the shop they raised the hourly	wage	wage
+keep	To swim in fresh water head to the	lake	lake
+keep	To pass the truck change to the left	lane	lane
+keep	To connect the lamp we need more	wire	wire
+keep	For dinner they brought a bottle of	wine	wine
+keep	Before leaving the house check the	lock	lock
+keep	Before buying the car take a closer	look	look
+keep	To deposit the check I went to the	bank	bank
+keep	To identify the tree I examined the	bark	bark
+keep	Before mailing the envelope check the	seal	seal
+keep	Before the market closes I need to	sell	sell
+keep	To cover my face I wore a	mask	mask
+keep	To flag the right spot leave a	mark	mark
+keep	For the tennis match bring a	ball	ball
+keep	To call the class back ring the	bell	bell
+keep	After the climb we reached the top of the	hill	hill
+keep	After the ceremony we gathered in the	hall	hall
+keep	Can you check the	schedule	schedule
+keep	We need to replace the	keyboard	keyboard
+keep	I took a photo of the	mountain	mountain
+keep	I will call you	tomorrow	tomorrow
+keep	Please send the final	document	document
+keep	We should meet at the	station	station
+keep	We are cooking dinner in the	kitchen	kitchen
+keep	The mechanic checked the	engine	engine
+keep	You can find it in the	drawers	drawers
+keep	I am waiting for the	delivery	delivery
+keep	We ran out of clean	towels	towels
+keep	I left the keys in my	jacket	jacket
+keep	We decided to ride the	bicycle	bicycle
+keep	The class begins in the	mornings	mornings
+keep	She forgot her	passport	passport
+keep	They closed the bridge for	repairs	repairs
+keep	Can you lower the	volume	volume
+keep	We can share the	blankets	blankets
+keep	The driver missed the	exits	exits
+keep	Please wash the	vegetables	vegetables
+keep	We walked across the	bridge	bridge
+keep	I need to buy some	coffee	coffee
+keep	Check the weather for the	weekend	weekend
+keep	We need to charge the	tablets	tablets
+keep	I left a note on the	fridge	fridge
+keep	Please turn off the	lights	lights
+keep	The librarian recommended a	novel	novel
+keep	We walked through the	gardens	gardens
+keep	I sent a message to the	managers	managers
+keep	I took the kids to the	playgrounds	playgrounds

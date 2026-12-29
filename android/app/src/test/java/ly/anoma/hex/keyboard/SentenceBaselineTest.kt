@@ -97,7 +97,9 @@ class SentenceBaselineTest {
     }
 
     @Test fun sentences() {
-        val rows = File("../benchmark/typing/sentence-baseline.tsv").readLines().drop(1)
+        val rows = listOf("sentence-baseline", "thumb-sentences").flatMap {
+            File("../benchmark/typing/$it.tsv").readLines().drop(1)
+        }
         assertTrue(rows.isNotEmpty())
         val replay = Replay()
         val changed = mutableListOf<String>()
