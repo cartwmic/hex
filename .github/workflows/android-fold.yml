@@ -233,7 +233,12 @@ jobs:
               if device(text="Enable server").exists: break
               device.swipe_ext("up", scale=0.45)
           assert device(text="Keyboard dictation runs on this phone").exists
-          assert not device(text="Enable server").info["enabled"]
+          # Compose exposes the label as a separate node. Test the action itself.
+          device(text="Enable server").click()
+          assert device(text="Keyboard dictation runs on this phone").wait()
+          assert device(text="Enable server").exists
+          assert not device(text="Keyboard dictation uses your server").exists
+          assert not device(textStartsWith="Could not save the settings").exists
           capture("server-off.png")
           print("Model choices visible and blank server disabled")
           PY
