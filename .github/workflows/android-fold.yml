@@ -1,7 +1,7 @@
 name: Android Fold
 on:
   push:
-    branches: [android-fold]
+    branches: [android-fold, android-dictation]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: [original, fold]
+        version: ${{ fromJSON(github.ref_name == 'android-dictation' && '["fold"]' || '["original", "fold"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -39,6 +39,7 @@ jobs:
           if-no-files-found: error
 
   coexist:
+    if: github.ref_name == 'android-fold'
     needs: keyboard
     runs-on: ubuntu-latest
     steps:
@@ -163,6 +164,7 @@ jobs:
             *.png
 
   typing:
+    if: github.ref_name == 'android-fold'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

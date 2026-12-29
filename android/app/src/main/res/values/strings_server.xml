@@ -1,7 +1,11 @@
 <resources>
+    <string name="fold_server_active">Server dictation</string>
+    <string name="fold_local_default">On device by default</string>
+    <string name="fold_privacy">Keyboard dictation can use your server</string>
+    <string name="fold_privacy_detail">Typing stays on this phone. Speech runs here unless you enable a server in Dictation. Then keyboard dictation sends audio to that server. Translation stays on this phone.</string>
     <string name="server_local">Keyboard dictation runs on this phone</string>
     <string name="server_on">Keyboard dictation uses your server</string>
-    <string name="server_disclosure">When enabled, only keyboard dictation audio goes to the address you choose. The keyboard never sends text from the field to that server.</string>
+    <string name="server_disclosure">When enabled, keyboard dictation sends audio and your model choice to this address. Translation stays on this phone. The keyboard never sends text from the field to that server.</string>
     <string name="server_url">Full HTTPS transcription address</string>
     <string name="server_model">Model</string>
     <string name="server_key">API key (optional)</string>

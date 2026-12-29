@@ -362,7 +362,7 @@ private fun SetupRow(title: String, note: String, ready: Boolean) {
         .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(13.dp))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(R.string.setup_on_device), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.fold_local_default), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
