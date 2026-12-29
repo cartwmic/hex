@@ -118,6 +118,35 @@ jobs:
                       actual = editor.get_text().strip()
                       expected = prefix + case["expected"]
                       print(name, case["group"], case["typed"], expected, actual, actual==expected, sep="\t", file=output, flush=True)
+                  if name == "gboard": continue
+                  def type_after_prefix(word):
+                      editor.set_text("We mentioned")
+                      shell("input", "keyevent", "KEYCODE_MOVE_END")
+                      device.click(*keys["space"])
+                      for letter in word:
+                          device.click(*keys[letter])
+                      assert editor.get_text().lower() == "we mentioned " + word
+                  word = "brindleflux"
+                  def offered():
+                      type_after_prefix(word[:4])
+                      return device(packageName=package, textMatches="(?i)" + word).wait(timeout=2)
+                  assert not offered()
+                  for attempt in range(2):
+                      type_after_prefix(word)
+                      device.click(*keys["space"])
+                      assert editor.get_text().strip().endswith(word)
+                  learned = offered()
+                  print(name, "learned", learned, flush=True)
+                  if name == "fold":
+                      assert learned
+                      shell("ime", "set", keyboards["original"])
+                      shell("am", "force-stop", package)
+                      shell("ime", "enable", service)
+                      shell("ime", "set", service)
+                      editor.click()
+                      assert device(packageName=package, descriptionMatches="(?i)q").wait()
+                      assert offered()
+                      print("Learned word survived restart", flush=True)
           PY
       - name: Save emulator evidence
         if: always()
