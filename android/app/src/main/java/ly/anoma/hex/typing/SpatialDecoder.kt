@@ -247,15 +247,6 @@ internal class SpatialDecoder(val model: TypingModel) {
         return if (cost + 2.0 <= lmWeight * UNKNOWN_COST) initial.copy(replace = best.text) else initial
     }
 
-    fun swapAndOmission(typed: String, reading: Reading): Boolean {
-        if (reading.text.length != typed.length + 1 || reading.cost + 2.0 > lmWeight * UNKNOWN_COST) return false
-        return (0 until typed.lastIndex).any { i ->
-            if (typed[i] == typed[i + 1]) return@any false
-            val restored = typed.replaceRange(i, i + 2, "${typed[i + 1]}${typed[i]}")
-            reading.text.indices.any { reading.text.removeRange(it, it + 1) == restored }
-        }
-    }
-
     fun alternatives(typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>, swears: Boolean,
                      decision: Decision): List<Reading> {
         val literal = model.index(typed)
