@@ -126,7 +126,7 @@ internal class SpatialDecoder(val model: TypingModel) {
             val typed = model.index(spelling)
             var spatial = 0.0
             for (i in spelling.indices) spatial += taps[from + i].cost[model.code(spelling[i])]
-            var best = spatial + lmWeight * (if (typed >= 0) model.languageCost(before, typed) else if (valid) 15.0 else 22.0)
+            var best = spatial + lmWeight * (if (typed >= 0) model.languageCost(before, typed) else if (valid) 15.0 else UNKNOWN_COST)
             var word = typed
             for (f in search(taps, from, from + spelling.length, 1, swears, before).sortedWith(spatialOrder).take(3)) {
                 val cost = f.cost + lmWeight * model.languageCost(before, f.word)
@@ -156,7 +156,7 @@ internal class SpatialDecoder(val model: TypingModel) {
     // The words of [lexicon] (the model unless given) the taps from..end read as. Only the model's
     // words are checked against the never-suggest list: your own words are yours to offer.
     private fun search(taps: List<Tap>, from: Int, end: Int, edits: Int, swears: Boolean, previous: Int,
-                       lexicon: Lexicon = model): List<Found> {
+                       lexicon: Lexicon = model, substitutions: Boolean = false): List<Found> {
         val depthLimit = end - from + edits + 2
         val context = model.neverSuggest.restrictedContext(previous)
         val own = lexicon === model
@@ -192,7 +192,11 @@ internal class SpatialDecoder(val model: TypingModel) {
                 if (t < end) for (c in taps[t].choices) push(c, t + 1, s.edits, s.cost + taps[t].cost[c])
                 if (d > 0 && model.apostrophe != 0) push(model.apostrophe, t, s.edits, s.cost)
                 if (s.edits >= edits) continue
-                for (c in 1..model.alphabet) if (c != model.apostrophe) push(c, t, s.edits + 1, s.cost + EDIT_COST)
+                for (c in 1..model.alphabet) if (c != model.apostrophe) {
+                    push(c, t, s.edits + 1, s.cost + EDIT_COST)
+                    if (substitutions && t < end && taps[t].cost[c] > MAX_TAP_COST && taps[t].cost[c].isFinite())
+                        push(c, t + 1, s.edits + 1, s.cost + MAX_TAP_COST)
+                }
                 if (t < end) layer.add(State(s.lo, s.hi, t + 1, s.edits + 1, s.cost + extraTap[t - from]))
                 if (t + 1 >= end || d + 2 > depthLimit) continue
                 val first = taps[t + 1]; val second = taps[t]
@@ -209,6 +213,32 @@ internal class SpatialDecoder(val model: TypingModel) {
             }
         }
         return found.map { Found(it.key, it.value) }
+    }
+
+    fun alternatives(typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>, swears: Boolean,
+                     decision: Decision): List<Reading> {
+        val literal = model.index(typed)
+        if (literal < 0 && model.known(typed)) return decision.readings
+        val edits = if (decision.readings.isEmpty() && literal < 0) 2 else 1
+        val limit = lmWeight * if (literal >= 0) model.languageCost(previous, literal) else UNKNOWN_COST
+        val candidates = search(taps, 0, taps.size, edits, swears, previous, substitutions = true)
+        fun contextLift(word: Int): Double {
+            if (word < 0) return 0.0
+            var lift = 0.0
+            for (other in earlier) {
+                lift = maxOf(lift, model.unigramCost(word) - model.languageCost(other, word),
+                    model.unigramCost(other) - model.languageCost(word, other))
+            }
+            return lmWeight * lift
+        }
+        val readings = decision.readings.mapTo(ArrayList()) { it.copy(cost = it.cost - contextLift(model.index(it.text))) }
+        for ((word, spatial) in candidates) {
+            val cost = spatial + lmWeight * model.languageCost(previous, word) - contextLift(word)
+            if (cost >= limit) continue
+            val text = model.text(word)
+            if (text != typed) readings.add(Reading(text, cost, model.frequencyCost(word)))
+        }
+        return readings.sortedBy { it.cost }.distinctBy { it.text.lowercase() }
     }
 
     /** [letterSpaces]: Labs › Keyboard › Letters over the space bar as spaces (#3233), which also reads several bottom-row
@@ -230,7 +260,7 @@ internal class SpatialDecoder(val model: TypingModel) {
             literal >= 0 -> model.languageCost(previous, literal)
             listed != null -> listed
             knownLiteral -> 15.0
-            else -> 22.0
+            else -> UNKNOWN_COST
         }
         // One of your own words scores as a moderately common one (about the 10,000th).
         if (yours >= 0) lm = minOf(lm, USER_WORD_COST)
@@ -349,7 +379,7 @@ internal class SpatialDecoder(val model: TypingModel) {
             literal >= 0 -> model.languageCost(previous, literal)
             listed != null -> listed
             knownLiteral -> 15.0
-            else -> 22.0
+            else -> UNKNOWN_COST
         }
         if (yours >= 0) lm = minOf(lm, USER_WORD_COST)
         var cost = lmWeight * lm
@@ -504,7 +534,7 @@ internal class SpatialDecoder(val model: TypingModel) {
             var rightLiteral = 0.0
             for (i in 0 until k) leftSpatial += taps[i].cost[model.code(typed[i])]
             for (i in k until n) rightLiteral += taps[i].cost[model.code(typed[i])]
-            rightLiteral += lmWeight * 22.0
+            rightLiteral += lmWeight * UNKNOWN_COST
             val leftCost = leftSpatial + lmWeight * model.languageCost(previous, left)
             for (f in search(taps, k, n, 1, swears, left).sortedWith(spatialOrder).take(5)) {
                 if (model.neverSuggest.blocksFollowing(f.word, swears, left)) continue
@@ -578,6 +608,7 @@ internal class SpatialDecoder(val model: TypingModel) {
     private fun key(last: Int, count: Int) = (last.toLong() shl 8) or count.toLong()
     companion object {
         private val spatialOrder = compareBy<Found> { it.cost }.thenBy { it.word }
+        private const val UNKNOWN_COST = 22.0
         const val EDIT_COST = 7.0
         const val MAX_TAP_COST = 9.0
         // An accented letter typed as its base letter's key (é from e).

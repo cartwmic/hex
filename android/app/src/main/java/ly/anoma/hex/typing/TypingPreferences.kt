@@ -232,6 +232,27 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var hexKeyLeft: Boolean
         get() = prefs.getBoolean(HEX_KEY_LEFT, false)
         set(value) { prefs.edit().putBoolean(HEX_KEY_LEFT, value).apply() }
+    var automaticWords: Boolean
+        get() = prefs.getBoolean(AUTOMATIC_WORDS, true)
+        set(value) { prefs.edit().putBoolean(AUTOMATIC_WORDS, value).apply() }
+
+    fun vocabulary(language: String): Set<String> =
+        if (automaticWords) prefs.getStringSet(VOCABULARY + language, emptySet()).orEmpty() else emptySet()
+
+    val vocabularyRevision get() = prefs.getLong(VOCABULARY_RESET, 0L)
+
+    fun rememberSpelling(language: String, word: String, revision: Long) = synchronized(prefs) {
+        if (automaticWords && revision == vocabularyRevision) prefs.edit().putStringSet(VOCABULARY + language, vocabulary(language) + word).apply()
+    }
+
+    fun hasVocabulary() = prefs.all.keys.any { it.startsWith(VOCABULARY) }
+
+    fun clearVocabulary() = synchronized(prefs) {
+        val edit = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(VOCABULARY) }.forEach { edit.remove(it) }
+        edit.putLong(VOCABULARY_RESET, vocabularyRevision + 1).apply()
+    }
+
     var rightThumb: Boolean
         get() = prefs.getBoolean(RIGHT_THUMB, false)
         set(value) { prefs.edit().putBoolean(RIGHT_THUMB, value).apply() }
@@ -431,6 +452,9 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HOLD_DELAY = "holdDelay"
         const val HOLD_DELAY_CUSTOM = "holdDelayCustom"
         const val HEX_KEY_LEFT = "hexKeyLeft"
+        const val AUTOMATIC_WORDS = "automaticWords"
+        const val VOCABULARY = "vocabulary."
+        const val VOCABULARY_RESET = "vocabularyReset"
         const val RIGHT_THUMB = "rightThumb"
         const val THUMB_WIDTH = "thumbWidthDp"
         const val SPLIT_UNFOLDED = "splitUnfolded"

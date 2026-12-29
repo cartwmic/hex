@@ -148,14 +148,21 @@ class HexKeyboard : InputMethodService() {
     internal val engine by lazy {
         KeyboardEngine(InputConnectionTarget(this), feedback, { layoutLanguage }, { typingLanguage },
             { SpatialDecoder(TypingModel.sharedAsset(assets, it)) },
-            readPersonal = { PersonalWords.read(contentResolver, it, if (feedback.importedWords) ImportedWords.read(this) else emptyList()) },
+            readPersonal = {
+                val imported = if (feedback.importedWords) ImportedWords.read(this) else emptyList()
+                PersonalWords.read(contentResolver, it, imported + feedback.vocabulary(it.language))
+            },
             background = words,
             emoji = EmojiWords(assets, words),
             learned = { if (preferences.learnFixes) fixes.record(it) },
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
             swipeUnavailable = ::swipeUnavailable,
-            learnWord = ::learnWord)
+            learnWord = ::learnWord,
+            rememberSpelling = { language, spelling ->
+                val revision = feedback.vocabularyRevision
+                words.execute { feedback.rememberSpelling(language, spelling, revision) }
+            })
     }
     /** Labs › Keyboard › Emoji search's index, read the first time a search opens. */
     internal val emojiSearchIndex by lazy { EmojiSearchIndex(assets, words) }
@@ -189,6 +196,8 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.SHIFTED_WORDS) engine.shiftedWordsChanged()
         if (key == TypingPreferences.HEX_KEY_LEFT) view?.hexKeySideChanged()
         if (key == TypingPreferences.USE_IMPORTED_WORDS || key == TypingPreferences.IMPORTED_WORDS) engine.personalWordsChanged()
+        if (key == TypingPreferences.AUTOMATIC_WORDS || key == TypingPreferences.VOCABULARY_RESET) engine.vocabularyReset()
+        if (key?.startsWith(TypingPreferences.VOCABULARY) == true) engine.personalWordsChanged()
         if (key == TypingPreferences.CLIPBOARD_HISTORY) clipKeeper.sync()
         if (key == TypingPreferences.OFFER_COPIED || key == TypingPreferences.CLIPBOARD_HISTORY ||
             key == TypingPreferences.CLIPBOARD_KEYS) view?.toolsChanged()
