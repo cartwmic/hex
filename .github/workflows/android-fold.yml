@@ -15,7 +15,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 10 --json databaseId,status --jq '[.[]|select(.status=="completed")][0].databaseId')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 1 --json databaseId --jq '.[0].databaseId')
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n fold -D fold
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
@@ -68,8 +68,10 @@ jobs:
               shell("pm", "grant", package, "android.permission.RECORD_AUDIO")
               shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
               shell("ime", "set", service)
-              if device(text="Try it").exists(timeout=2):
+              editor = device(className="android.widget.EditText")
+              if not editor.wait(timeout=5):
                   device(text="Try it").click()
+              editor.click()
               assert device(descriptionMatches="[Qq]").wait()
           def bounds(name):
               return device(description=name).info["bounds"]
@@ -128,12 +130,10 @@ jobs:
         run: |
           adb get-state || { cat emulator.log; exit 1; }
           adb exec-out screencap -p > screen.png
-          adb shell uiautomator dump /sdcard/view.xml
-          adb pull /sdcard/view.xml
+          adb shell dumpsys input_method | grep -E 'mCurId=|mInputShown=|mCurMethodId=' || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: keyboard-evidence
           path: |
             *.png
-            view.xml
