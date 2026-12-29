@@ -87,24 +87,25 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val clipCopy = toolButton(R.drawable.ic_copy, R.string.keyboard_tool_copy) { ime.copyField() }
     private val clipPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
     private val thumb = toolButton(R.drawable.ic_thumb, R.string.fold_thumb) {
-        ime.feedback.rightThumb = !ime.feedback.rightThumb
-        updateThumb()
+        val wide = SplitKeys.applies(resources.configuration)
+        ime.feedback.setRightThumb(wide, !ime.feedback.rightThumb(wide))
     }
 
     private fun updateThumb() {
-        val on = ime.feedback.rightThumb
-        val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration)
-        thumb.isEnabled = !split
-        thumb.alpha = if (split) 0.4f else 1f
-        thumb.contentDescription = context.getString(when {
-            split -> R.string.fold_thumb_split
-            on -> R.string.fold_thumb_off
-            else -> R.string.fold_thumb_on
-        })
-        if (thumb.isSelected != on) {
-            thumb.isSelected = on
-            (thumb.getChildAt(1) as ImageView).setImageResource(if (on) R.drawable.ic_expand_keys else R.drawable.ic_thumb)
+        val wide = SplitKeys.applies(resources.configuration)
+        val next = when {
+            !ime.feedback.rightThumb(wide) -> R.string.fold_thumb_on
+            wide && ime.feedback.splitUnfolded -> R.string.fold_thumb_split
+            else -> R.string.fold_thumb_off
         }
+        if (thumb.tag == next) return
+        thumb.tag = next
+        thumb.contentDescription = context.getString(next)
+        (thumb.getChildAt(1) as ImageView).setImageResource(when (next) {
+            R.string.fold_thumb_split -> R.drawable.ic_split_keys
+            R.string.fold_thumb_off -> R.drawable.ic_expand_keys
+            else -> R.drawable.ic_thumb
+        })
     }
 
     private val clipHistory = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) {
