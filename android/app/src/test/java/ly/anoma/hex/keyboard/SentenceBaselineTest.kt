@@ -140,6 +140,16 @@ class SentenceBaselineTest {
                 old.joinToString("|"), spent).joinToString("\t"))
         }
         try {
+            var stale: Runnable? = null
+            val probe = Replay(worker = Executor { stale = it })
+            probe.type("We visited", "bll")
+            val oldRequest = checkNotNull(stale)
+            stale = null
+            probe.type("We visited", "bll", privateField = true)
+            assertEquals(null, stale)
+            val unchanged = probe.strip
+            executor.submit(oldRequest).get()
+            assertEquals(unchanged, probe.strip)
             for ((_, before, typed, expected) in active) {
                 check("context", before, typed, expected)
                 check("keep", before, expected, expected)

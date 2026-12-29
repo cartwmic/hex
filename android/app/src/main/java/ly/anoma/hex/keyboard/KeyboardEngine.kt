@@ -622,7 +622,7 @@ internal class KeyboardEngine(
                         val more = choices.map { Suggestion(it, Suggestion.Kind.Word) }
                         val available = (fixed + more + slots.filter { it.kind == Suggestion.Kind.Word })
                             .distinctBy { it.text.lowercase() }.take(Suggestion.SLOTS)
-                        if (fixed.isEmpty()) showWord(token, available, null)
+                        if (fixed.isEmpty() && !w.knows(token)) showWord(token, available, null)
                         else showWord(token, listOf(typed) + available.take(2), typed)
                     }
                     main?.post(paint) ?: paint.run()
