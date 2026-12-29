@@ -616,14 +616,14 @@ internal class KeyboardEngine(
                 worker.execute {
                     if (generation != stripGeneration) return@execute
                     val choices = lookup()
-                    val paint = Runnable {
-                        if (generation != stripGeneration || word !== w || w.token != token || choices.isEmpty()) return@Runnable
+                    val paint = Runnable paint@{
+                        if (generation != stripGeneration || word !== w || w.token != token || choices.isEmpty()) return@paint
                         val fixed = slots.filter { it.kind == Suggestion.Kind.Fix }
                         val more = choices.map { Suggestion(it, Suggestion.Kind.Word) }
                         val available = (fixed + more + slots.filter { it.kind == Suggestion.Kind.Word })
                             .distinctBy { it.text.lowercase() }.take(Suggestion.SLOTS)
-                        if (fixed.isEmpty()) showWord(token, available)
-                        else showWord(token, listOf(typed) + available.take(2))
+                        if (fixed.isEmpty()) showWord(token, available, null)
+                        else showWord(token, listOf(typed) + available.take(2), typed)
                     }
                     main?.post(paint) ?: paint.run()
                 }
