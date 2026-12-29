@@ -654,7 +654,10 @@ class NeverSuggestTest {
                     val ys = DoubleArray(points.size) { points[it][1] * 58.9 }
                     val ts = DoubleArray(points.size) { points[it][2] }
                     fun rank(g: KeyGrid) = reader.ranked(reader.decode(xs, ys, ts, xs.size, g, previous, 8).candidates).indexOf(word)
-                    val got = "now=${rank(published)} pace=${rank(adjusted)}"
+                    val got = listOf("now" to 0.0, "end" to 1.0, "both" to -1.0, "strong" to -3.0).joinToString(" ") { (key, weight) ->
+                        SwipeDecoder.direction = weight
+                        "$key=${rank(adjusted)}"
+                    }
                     println("Replay $style-$width ${cols[0]} ${cols[1]} ${word.length} $got")
                 }
             }

@@ -1,7 +1,7 @@
 name: Android Fold
 on:
   push:
-    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-arc-check]
+    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-end-direction]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - working-directory: android
         run: |
-          for width in 400 300 250 200; do
+          for width in 300 200; do
             python3 benchmark/typing/swipe_paths.py en app/paths-reach-$width.gz --limit 450 --seed 9201 --flow 0.45 --hesitate 0.12 --thumb "$width"
             python3 benchmark/typing/swipe_paths.py en app/paths-free-$width.gz --limit 450 --seed 867 --flow 0.75 --hesitate 0.05 --thumb "$width" --rate 60
           done

@@ -260,7 +260,21 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
                 else meanSquaredDistance(gesture.pointsX, gesture.pointsY, templateX, templateY)
             val shape = shapeDistance(gesture.shapeX, gesture.shapeY, templateX, templateY)
             val evidence = if (aligned) evidenceCost(vx, vy, m, gesture, p, thumb, evidenceA, evidenceB) else 0.0
-            return startCost[sequence[from]] + endCost[sequence[to - 1]] + p.locationWeight * location + p.shapeWeight * shape + evidence
+            fun directionCost(start: Boolean): Double {
+                val n = samples - 1
+                val edge = if (start) 0 else n
+                val span = (n / gesture.length).roundToInt().coerceIn(1,n)
+                val at = if (start) span else n-span
+                val dx = gesture.pointsX[edge] - gesture.pointsX[at]
+                val dy = gesture.pointsY[edge] - gesture.pointsY[at]
+                val tx = templateX[edge] - templateX[at]
+                val ty = templateY[edge] - templateY[at]
+                val mag = sqrt((dx*dx+dy*dy)*(tx*tx+ty*ty))
+                return if (mag < 0.1) 0.0 else 1.0-(dx*tx+dy*ty)/mag
+            }
+            val angle = if (!aligned || direction == 0.0) 0.0 else abs(direction) *
+                (directionCost(false) + if (direction < 0) directionCost(true) else 0.0)
+            return angle + startCost[sequence[from]] + endCost[sequence[to - 1]] + p.locationWeight * location + p.shapeWeight * shape + evidence
         }
         var pool = IntArray(words.size) { it }
         if (pool.size > p.prefilter) {
@@ -371,6 +385,7 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
     }
 
     companion object {
+        var direction = 0.0
         /** A common English contraction's cost (-ln P), about a word ranked 1,500th: Google Books splits them. */
         const val CONTRACTION_COST = 7.5
         /** One of your own words, as the tap decoder scores it. */
