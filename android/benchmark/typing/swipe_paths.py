@@ -130,19 +130,24 @@ def swipe_timed(centres, noise, s, rng, on_letter):
     m = len(centres)
     ox = rng.gaussian() * noise["offset"] * s
     oy = rng.gaussian() * noise["offset"] * s
+    thumb = noise.get("thumb")
+    scale = 40 / ((thumb - 3.8) / 10) if thumb else 1
     via = []
     for j, (cx, cy) in enumerate(centres):
         sd = (noise["start"] if j == 0 else noise["end"] if j == m - 1 else noise["via"]) * s
         gx = rng.gaussian() * sd
-        vx, vy = (cx + ox) + gx, (cy + oy) + rng.gaussian() * sd
+        vx, vy = cx + (ox + gx) * scale, (cy + oy) + rng.gaussian() * sd
         # A swipe starts on a letter key.
         tries = 0
         while j == 0 and not on_letter(vx, vy) and tries < 50:
             gx = rng.gaussian() * sd
-            vx, vy = (cx + ox * 0.5) + gx, (cy + oy * 0.5) + rng.gaussian() * sd
+            vx, vy = cx + (ox * 0.5 + gx) * scale, (cy + oy * 0.5) + rng.gaussian() * sd
             tries += 1
         if j == 0 and not on_letter(vx, vy):
             vx, vy = cx, cy
+        if thumb:
+            vx += (10 - vx) * (0.035 if noise["rate"] == 120 else 0.01)
+            vy += (3 - vy) * (0.035 if noise["rate"] == 120 else 0.01)
         via.append((vx, vy))
 
     # Dense path with rounded corners; anchors are the path indices of each key's moment.
@@ -152,7 +157,18 @@ def swipe_timed(centres, noise, s, rng, on_letter):
         ax, ay = path[-1]
         steps = max(1, int(length(p[0] - ax, p[1] - ay) / 0.05))
         for k in range(1, steps + 1):
-            path.append((ax + (p[0] - ax) * (k / steps), ay + (p[1] - ay) * (k / steps)))
+            u = k / steps
+            x, y = ax + (p[0] - ax) * u, ay + (p[1] - ay) * u
+            if thumb:
+                pitch = (thumb - 3.8) / 10
+                dx, dy = (p[0] - ax) * pitch, (p[1] - ay) * 58.9
+                rx, ry = x * pitch - thumb - 24, y * 58.9 - 255
+                radius = math.hypot(rx, ry)
+                angle = (dx * ry - dy * rx) / (radius * radius)
+                bow = u * (1 - u) * angle * angle / 2
+                x += rx * bow / pitch
+                y += ry * bow / 58.9
+            path.append((x, y))
 
     for j in range(1, m - 1):
         (ax, ay), (bx, by), (cx, cy) = via[j - 1], via[j], via[j + 1]
@@ -287,6 +303,7 @@ def main():
     ap.add_argument("lang", choices=sorted(ROWS))
     ap.add_argument("out")
     ap.add_argument("--noise", choices=sorted(NOISE), default="typical")
+    ap.add_argument("--thumb", type=int)
     ap.add_argument("--rate", type=float, default=120.0)
     ap.add_argument("--flow", type=float, default=0.0)
     ap.add_argument("--hesitate", type=float, default=0.0)
@@ -296,6 +313,7 @@ def main():
     ap.add_argument("--repeats", type=int, default=8)
     a = ap.parse_args()
     noise = {**NOISE[a.noise], "rate": a.rate, "flow": a.flow, "hesitate": a.hesitate}
+    if a.thumb: noise["thumb"] = a.thumb
     layout = Layout(a.lang)
     counts = {"words": 0, "swiped": 0, "one-key": 0, "no key": 0}
 
@@ -321,6 +339,7 @@ def main():
             return
         with gzip.open(os.path.join(HERE, "held-out", f"{a.lang}.tsv.gz"), "rt", encoding="utf-8") as src:
             sentences = [line.rstrip("\n").split("\t")[2].lower() for line in src]
+        sentences = sentences[1100:1550] if a.seed == 9201 else sentences[1550:2000]
         rng = SplitMix64((a.seed * 7919 + SEED_OFFSET[a.lang]) & MASK)
         for n, sentence in enumerate(sentences[:a.limit]):
             words = [w for w in sentence.split(" ") if w]  # as Swift's split: no empty words

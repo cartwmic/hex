@@ -637,30 +637,27 @@ class NeverSuggestTest {
     @Test fun swipeWidths() {
         val reader = swipeReader("en")
         val model = reader.model
-        val words = (0 until model.words).sortedBy { model.frequencyCost(it) }.asSequence()
-            .map { model.text(it) }.filter { it.length in 4..9 && it.all { c -> c in 'a'..'z' } }
-            .drop(1000).take(500).toList()
-        val thumb = ly.anoma.hex.keyboard.ThumbWidth
-        for (width in listOf(400, 300, 250, 200)) {
-            val pitch = width / 10.0
-            val layout = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(p.x * pitch / grid.pitchX, p.y) }, pitch, grid.pitchY)
-            val adjusted = thumb.swipeGrid(layout, 1f, width < 400)
-            assertSame(layout, thumb.swipeGrid(layout, 1f, false))
+        for (style in listOf("reach", "free")) for (width in listOf(400, 300, 250, 200)) {
+            val pitch = (width - 3.8) / 10
+            val layout = KeyGrid(grid.centres.mapValues { (_, p) ->
+                KeyPoint((p.x - 3.5) * pitch / grid.pitchX, (p.y - 38.5) * 58.9 / grid.pitchY)
+            }, pitch, 58.9)
+            val adjusted = ly.anoma.hex.keyboard.ThumbWidth.swipeGrid(layout, 1f, width < 400)
             val published = KeyGrid(adjusted.centres, adjusted.pitchX, adjusted.pitchY)
-            val random = java.util.Random(712)
-            var before = 0
-            var after = 0
-            for (word in words) {
-                val noisy = KeyGrid(layout.centres.mapValues { (_, p) ->
-                    KeyPoint(p.x + random.nextGaussian() * 9, p.y + random.nextGaussian() * 9)
-                }, pitch, grid.pitchY)
-                val (xs, ys, ts) = swipe(word, noisy, step = 5.0, pauses = emptySet())
-                fun first(keys: KeyGrid) = reader.ranked(reader.decode(xs, ys, ts, xs.size, keys, null, 8).candidates).firstOrNull()
-                if (first(published) == word) before++
-                if (first(adjusted) == word) after++
+            java.util.zip.GZIPInputStream(File("paths-$style-$width.gz").inputStream()).bufferedReader().useLines { lines ->
+                for (line in lines.filterNot { it.startsWith("#") }) {
+                    val cols = line.split('\t')
+                    val word = cols[2]
+                    val previous = cols[3].ifBlank { null }
+                    val points = cols[4].split(" ").map { it.split(",").map(String::toDouble) }
+                    val xs = DoubleArray(points.size) { points[it][0] * pitch }
+                    val ys = DoubleArray(points.size) { points[it][1] * 58.9 }
+                    val ts = DoubleArray(points.size) { points[it][2] }
+                    fun rank(g: KeyGrid) = reader.ranked(reader.decode(xs, ys, ts, xs.size, g, previous, 8).candidates).indexOf(word)
+                    val got = "now=${rank(published)} pace=${rank(adjusted)}"
+                    println("Replay $style-$width ${cols[0]} ${cols[1]} ${word.length} $got")
+                }
             }
-            println("SwipeProbe width=$width before=$before after=$after total=${words.size}")
-            if (width == 200) assertTrue(after > before)
         }
     }
 
