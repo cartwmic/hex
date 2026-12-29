@@ -317,7 +317,7 @@
     <string name="fold_width">Keyboard width</string>
     <string name="fold_width_dp">%1$d dp</string>
     <string name="clipboard_keys">Clipboard keys</string>
-    <string name="clipboard_keys_detail">Add Copy and Paste while idle. Tap the clipboard for the list or hold to paste. Disabled in password fields.</string>
+    <string name="clipboard_keys_detail">Add Copy and Paste beside the clipboard. Tap the clipboard for the list or hold to paste. Disabled in password fields.</string>
     <string name="password_manager_suggestions">Password manager suggestions</string>
     <string name="password_manager_suggestions_detail">Show logins, codes and cards from your autofill service in the suggestion strip</string>
     <string name="voice_only_mode">Voice-only mode</string>

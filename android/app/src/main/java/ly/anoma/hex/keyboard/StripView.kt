@@ -467,7 +467,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory })
             .filterNot { it == StripTool.Clipboard }
         val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact,
-            free = idle && !show && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
+            free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
             secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
         clipKeysRow.visibility = if (compact) GONE else VISIBLE
         clipHistory.isEnabled = !ime.engine.secure
