@@ -15,10 +15,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir new
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/963803362" -H "Accept: application/octet-stream" > new/HexFold.apk
-          echo "a779e359ea48f3eb25e2112598c48e00698cb53415ea15abf581febd497cf82a  new/HexFold.apk" | sha256sum -c -
-          gh release download fold-0.2.4-3 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
-          echo "d37a0592965b769486d2ba3b50db581813ec7f504b7651ee92d8cceabdd77134  old/HexFold.apk" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/964126213" -H "Accept: application/octet-stream" > new/HexFold.apk
+          echo "985fb7ed5f550e65903c81e56450869512783c9ed90a85cfa2811a0ca2db8041  new/HexFold.apk" | sha256sum -c -
+          gh release download fold-0.2.4-4 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
+          echo "a779e359ea48f3eb25e2112598c48e00698cb53415ea15abf581febd497cf82a  old/HexFold.apk" | sha256sum -c -
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: signed-pair
@@ -140,9 +140,9 @@ jobs:
               assert "android.permission.RECORD_AUDIO: granted=true" in state
               assert check_output(["adb", "shell", "settings", "get", "secure", "default_input_method"], text=True).strip() == service
               print("Installed version", version, "with microphone permission and selected keyboard", flush=True)
-          check_install(9)
-          check_call(["adb", "install", "-r", "new/HexFold.apk"])
           check_install(10)
+          check_call(["adb", "install", "-r", "new/HexFold.apk"])
+          check_install(11)
           shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
           settings()
           assert device(text=width).wait()
@@ -221,6 +221,21 @@ jobs:
           assert device(className="android.widget.EditText", textMatches="(?i)hel").wait(timeout=5)
           capture("paste-after-switch.png")
           print("Held clipboard pasted the existing clip once after switching layouts")
+          device.press("back")
+          device.press("back")
+          device(text="Dictation").click()
+          assert device(textStartsWith="Whisper Small").wait()
+          assert device(textStartsWith="Whisper Turbo").wait()
+          assert device(textStartsWith="Whisper Medium").wait()
+          assert device(textStartsWith="Whisper Large v3").wait()
+          capture("choices.png")
+          for swipe in range(4):
+              if device(text="Enable server").exists: break
+              device.swipe_ext("up", scale=0.45)
+          assert device(text="Keyboard dictation runs on this phone").exists
+          assert not device(text="Enable server").info["enabled"]
+          capture("server-off.png")
+          print("Model choices visible and blank server disabled")
           PY
       - name: Save emulator evidence
         if: always()
