@@ -118,6 +118,13 @@ jobs:
           enter("hel")
           assert first == bounds("Clipboard")
           capture("suggestions.png")
+          device(description="Turn on right thumb").click()
+          assert device(descriptionMatches="[Qq]").info["bounds"]["left"] >= 180
+          assert first == bounds("Clipboard")
+          capture("right.png")
+          device(description="Use full width").click()
+          assert device(descriptionMatches="[Qq]").info["bounds"]["left"] < 30
+          assert first == bounds("Clipboard")
           button.click()
           assert device(text="Paste").wait()
           device(description="Done").click()

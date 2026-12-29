@@ -105,8 +105,8 @@ android {
         applicationId = "ly.anoma.hex.fold"
         minSdk = 31
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.2.4-fold.2"
+        versionCode = 9
+        versionName = "0.2.4-fold.3"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")

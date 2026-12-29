@@ -86,6 +86,27 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     private val clipKeysRow = LinearLayout(context)
     private val clipCopy = toolButton(R.drawable.ic_copy, R.string.keyboard_tool_copy) { ime.copyField() }
     private val clipPaste = toolButton(R.drawable.ic_paste, R.string.keyboard_tool_paste) { ime.pasteClipboard() }
+    private val thumb = toolButton(R.drawable.ic_thumb, R.string.fold_thumb) {
+        ime.feedback.rightThumb = !ime.feedback.rightThumb
+        updateThumb()
+    }
+
+    private fun updateThumb() {
+        val on = ime.feedback.rightThumb
+        val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration)
+        thumb.isEnabled = !split
+        thumb.alpha = if (split) 0.4f else 1f
+        thumb.contentDescription = context.getString(when {
+            split -> R.string.fold_thumb_split
+            on -> R.string.fold_thumb_off
+            else -> R.string.fold_thumb_on
+        })
+        if (thumb.isSelected != on) {
+            thumb.isSelected = on
+            (thumb.getChildAt(1) as ImageView).setImageResource(if (on) R.drawable.ic_expand_keys else R.drawable.ic_thumb)
+        }
+    }
+
     private val clipHistory = toolButton(R.drawable.ic_clipboard, R.string.keyboard_menu_clipboard) {
         if (!ime.engine.secure) host.openClipboard()
     }.apply {
@@ -182,7 +203,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             words[i].apply {
                 useInter(450); gravity = Gravity.CENTER; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_DIP, StripText.SIZE)
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false
-                setPadding(dp(10), 0, dp(10), 0); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                setPadding(dp(4), 0, dp(4), 0); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             slotViews[i].apply {
                 isFocusable = true
@@ -255,6 +276,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         if (compact) menuKey.visibility = GONE
         clipKeysRow.gravity = Gravity.CENTER_VERTICAL
         listOf(clipCopy, clipPaste).forEach { clipKeysRow.addView(it, LinearLayout.LayoutParams(dp(36), -1)) }
+        clipKeysRow.addView(thumb, LinearLayout.LayoutParams(dp(44), -1))
         clipKeysRow.addView(clipHistory, LinearLayout.LayoutParams(dp(44), -1))
         clipKeysRow.visibility = GONE
         idleRow.addView(clipKeysRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
@@ -315,6 +337,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
         // Labs › Keyboard › Clipboard keys sit next to the Hex key: the idle row's end, or its start with the key on the left.
         val params = clipKeysRow.layoutParams
+        clipKeysRow.layoutDirection = if (left) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
         idleRow.removeView(clipKeysRow)
         if (left) idleRow.addView(clipKeysRow, 0, params) else idleRow.addView(clipKeysRow, params)
     }
@@ -466,10 +489,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             emoji = { !compact && ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory })
             .filterNot { it == StripTool.Clipboard }
-        val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact,
+        // Reserve a full slot for each suggestion before adding duplicate clipboard shortcuts.
+        val fixed = side * 2 + hexWidth + dp(44 * 2 + 40 + if (swap) 40 else 0)
+        val room = dp(resources.configuration.screenWidthDp) - fixed
+        val shortcutsFit = !show || room >= dp(36 * 2 + 56 * Suggestion.SLOTS)
+        val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact && shortcutsFit,
             free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
             secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
         clipKeysRow.visibility = if (compact) GONE else VISIBLE
+        updateThumb()
         clipHistory.isEnabled = !ime.engine.secure
         clipHistory.alpha = if (clipHistory.isEnabled) 1f else 0.4f
         clipCopy.visibility = if (ClipKey.Copy in clipKeys) VISIBLE else GONE
