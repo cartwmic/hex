@@ -36,7 +36,7 @@ internal class SpatialDecoder(val model: TypingModel) {
     class Tap(val cost: DoubleArray, val choices: IntArray, val belowLetters: Boolean, val missedSpaceCost: Double,
               val spaceCost: Double = Double.POSITIVE_INFINITY, val barCost: Double = Double.POSITIVE_INFINITY)
     data class Reading(val text: String, val cost: Double, val frequency: Int)
-    data class Decision(val replace: String?, val readings: List<Reading>)
+    data class Decision(val replace: String?, val readings: List<Reading>, val contested: Boolean = false)
     // Google Books English has richer word pairs; these are the shared iOS R1 weights.
     private val lmWeight = if (model.language == "en") 1.5 else 1.25
     // Spanish's many one- and two-letter words ("a", "es", "va") make a letter read as a space too
@@ -225,6 +225,31 @@ internal class SpatialDecoder(val model: TypingModel) {
         return lmWeight * lift
     }
 
+    /** Competing spellings that preserve every tap and fill a single gap. Keep these
+     * available before the five best spatial readings crowd them out. */
+    private fun missingLetter(typed: String, previous: Int, found: List<Found>, limit: Double): Decision? {
+        val options = ArrayList<Reading>()
+        for ((word, spatial) in found) {
+            if (model.length(word) != typed.length + 1) continue
+            val cost = spatial + lmWeight * model.languageCost(previous, word)
+            if (cost >= limit) continue
+            val text = model.text(word)
+            if (!text.all(Char::isLetter)) continue
+            val gap = typed.indices.firstOrNull { typed[it] != text[it] } ?: typed.length
+            if (text.regionMatches(gap + 1, typed, gap, typed.length - gap))
+                options.add(Reading(text, cost, model.frequencyCost(word)))
+        }
+        if (options.size < 2) return null
+        options.sortBy { it.cost }
+        fun support(reading: Reading): Double {
+            val word = model.index(reading.text)
+            return lmWeight * (model.languageCost(-1, word) - model.languageCost(previous, word))
+        }
+        if (options[1].cost - options[0].cost >= 2.0 &&
+            support(options[0]) - options.drop(1).maxOf(::support) >= 2.0) return null
+        return Decision(null, options.take(3), contested = true)
+    }
+
     /** Only promote a reading already offered by the spatial decoder. Competing readings
      * must lose by the same margin as a normal correction, after sentence context. */
     fun resolve(initial: Decision, typed: String, taps: List<Tap>, previous: Int, earlier: List<Int>): Decision {
@@ -234,25 +259,6 @@ internal class SpatialDecoder(val model: TypingModel) {
         val best = ranked.first()
         if (' ' in best.text || model.index(best.text) < 0) return initial
         val runner = ranked.getOrNull(1)
-        if (runner != null && previous >= 0) {
-            // If several words preserve every typed letter and fill one gap, the taps
-            // cannot distinguish them. Require the context to favor one over the rest.
-            val completions = initial.readings.filter { candidate ->
-                val word = candidate.text
-                word.length == typed.length + 1 && word.all(Char::isLetter) &&
-                    word.indices.any { word.removeRange(it, it + 1) == typed }
-            }
-            if (completions.size > 1) {
-                fun support(reading: Reading): Double {
-                    val word = model.index(reading.text)
-                    if (word < 0) return 0.0
-                    return lmWeight * (model.languageCost(-1, word) - model.languageCost(previous, word))
-                }
-                val competing = completions.filter { it.text != best.text }
-                if (runner.cost - best.cost < 2.0 || support(best) - competing.maxOf(::support) < 2.0)
-                    return Decision(null, completions + initial.readings.filterNot { it in completions })
-            }
-        }
         if (runner != null && runner.cost - best.cost < 2.0)
             return if (best.text == initial.replace) initial else initial.copy(replace = null)
         // A cluster of adjacent-key slips costs less than the same number of unrelated
@@ -317,7 +323,12 @@ internal class SpatialDecoder(val model: TypingModel) {
         if (!cost.isFinite()) return none
         val readings = ArrayList<Reading>()
         // iOS applies the language score only to the five best spatial readings.
-        for ((w, spatial) in search(taps, 0, taps.size, 1, swears, previous).sortedWith(spatialOrder).take(5)) if (w != literal)
+        val found = search(taps, 0, taps.size, 1, swears, previous).sortedWith(spatialOrder)
+        if (model.language == "en" && typed.length >= 3 && previous >= 0 && yours < 0 &&
+            typed.indices.all { taps[it].choices.firstOrNull() == model.code(typed[it]) }) {
+            missingLetter(typed, previous, found, cost)?.let { return it }
+        }
+        for ((w, spatial) in found.take(5)) if (w != literal)
             readings.add(Reading(model.text(w), spatial + lmWeight * model.languageCost(previous, w), model.frequencyCost(w)))
         if (personal != null) for ((w, spatial) in search(taps, 0, taps.size, 1, swears, previous, personal).sortedWith(spatialOrder).take(3))
             if (w != yours) readings.add(Reading(personal.text(w), spatial + lmWeight * USER_WORD_COST, (USER_WORD_COST * 8).toInt()))

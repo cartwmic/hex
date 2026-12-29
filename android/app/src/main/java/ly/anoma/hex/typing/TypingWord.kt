@@ -275,7 +275,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         fun reading(text: String) = if (decoder.personal?.owns(text) == true) yours(text) else shown(text)
         // A reading of a token typed with no apostrophe gets no wrong truncation ("unaltro" never offers "un'altro").
         fun read() {
-            val options = if (model.language == "en" && token.length >= 3 && taps.size == lower.length &&
+            val options = if (!decision().contested && model.language == "en" && token.length >= 3 && taps.size == lower.length &&
                 lower.all { it.isLetter() && model.code(it) != 0 } && !blocked(token) && decoder.personal?.owns(lower) != true &&
                 model.completions(lower, suggestSwearWords, previous).none { model.length(it) > lower.length }) {
                 decoder.alternatives(lower, taps, previous, earlierWords(), suggestSwearWords, decision())
@@ -343,7 +343,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
     private fun decision() = decision ?: run {
         val typed = lookup(token.lowercase())
         val initial = decoder.decide(typed, taps, previous, suggestSwearWords, letterSpaces, shifted())
-        if (model.language != "en" || token != typed || typed.length < 3 || taps.size != typed.length ||
+        if (initial.contested || model.language != "en" || token != typed || typed.length < 3 || taps.size != typed.length ||
             typed.any { !it.isLetter() || model.code(it) == 0 } || blocked(typed) || model.index(typed) >= 0 ||
             model.known(typed) || decoder.personal?.owns(typed) == true || initial.replace?.contains(' ') == true) initial
         else if (initial.readings.isEmpty()) initial
