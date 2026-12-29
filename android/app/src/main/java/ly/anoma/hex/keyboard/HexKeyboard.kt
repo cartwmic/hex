@@ -551,9 +551,12 @@ class HexKeyboard : InputMethodService() {
         return true
     }
 
-    /** The strip's Paste tool: the editor's own paste, so Hex never reads the clipboard itself. */
     internal fun pasteClipboard() {
-        if (!engine.secure && currentInputConnection?.performContextMenuAction(android.R.id.paste) == true) engine.pasted()
+        if (engine.secure) return
+        val clip = clipboard?.primaryClip
+        val text = clip?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text
+        if (!text.isNullOrEmpty()) pasteCopied(text.toString())
+        else if (currentInputConnection?.performContextMenuAction(android.R.id.paste) == true) engine.pasted()
     }
     /** Labs › Keyboard › Clipboard keys' Copy: the selection, or the whole field when nothing is selected, as an ordinary
      * copy (Android 13 and later show their own copied preview), so Clipboard history keeps it by its usual rules.
