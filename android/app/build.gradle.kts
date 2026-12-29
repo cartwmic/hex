@@ -105,6 +105,7 @@ android {
         applicationId = "ly.anoma.hex.fold"
         minSdk = 31
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 10
         versionName = "0.2.4-fold.4"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
@@ -243,5 +244,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // The keyboard's emoji panel (Apache 2.0): categories, recents and skin tones, all kept on the device.
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
+    androidTestImplementation("androidx.test:runner:1.6.2")
     testImplementation("junit:junit:4.13.2")
 }
