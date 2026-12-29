@@ -56,6 +56,7 @@ import ly.anoma.hex.speech.*
 import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.TypingPreferences
+import ly.anoma.hex.typing.SentenceModel
 import ly.anoma.hex.keyboard.ThumbWidth
 import ly.anoma.hex.keyboard.SplitKeys
 import ly.anoma.hex.updates.Updates
@@ -486,6 +487,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
                             // Shown under Autocorrect while it is on, as on iPhone (it was alone on an Experiments page, on by default).
                             if (autocorrect) { Rule(); Toggle(stringResource(R.string.settings_spatial), stringResource(R.string.settings_spatial_detail), spatial) { typing.spatial = it } }
+                            Rule()
+                            Toggle("Use sentence context", "Uses earlier English words to choose between spellings after a pause. The 18 MB model runs on this phone. Turn on Autocorrect and Spatial autocorrect to use it.",
+                                typing.sentenceContext, noteLines = Int.MAX_VALUE) { typing.sentenceContext = it }
+                            Rule()
+                            SentenceTiming()
                             Rule(); Toggle(stringResource(R.string.fold_learn), stringResource(R.string.fold_learn_detail),
                                 typing.automaticWords, noteLines = Int.MAX_VALUE) { typing.automaticWords = it }
                             Rule(); Toggle(stringResource(R.string.settings_swipe), stringResource(R.string.settings_swipe_detail), swipe) { typing.swipe = it }
@@ -1074,4 +1080,24 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
                 Entry("Cancel download", action = { store.delete(app) })
         }
     }
+}
+
+@Composable
+private fun SentenceTiming() {
+    val assets = LocalContext.current.applicationContext.assets
+    val scope = rememberCoroutineScope()
+    var timing by remember { mutableStateOf(false) }
+    var result by rememberSaveable { mutableStateOf<String?>(null) }
+    Entry(if (timing) "Timing sentence context…" else "Time sentence context",
+        result ?: "Times 40 built-in examples after loading. Nothing is sent or saved.",
+        "", if (timing) null else ({
+            timing = true
+            scope.launch {
+                try {
+                    val ms = withContext(Dispatchers.Default) { SentenceModel.sample(assets) }
+                    result = ms?.let { "%.2f ms per word on this phone, excluding loading.".format(it) }
+                        ?: "Couldn’t time the model on this phone."
+                } finally { timing = false }
+            }
+        }), titleLines = 2, noteLines = 4)
 }

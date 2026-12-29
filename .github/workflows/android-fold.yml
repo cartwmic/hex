@@ -1,7 +1,7 @@
 name: Android Fold
 on:
   push:
-    branches: [android-fold, android-typing, android-dictation, android-suggestions]
+    branches: [android-fold, android-typing, android-dictation, android-meaning]
   workflow_dispatch:
 
 permissions:
@@ -189,7 +189,7 @@ jobs:
             emulator.log
 
   typing:
-    if: github.ref_name == 'android-fold' || github.ref_name == 'android-suggestions'
+    if: github.ref_name == 'android-fold' || github.ref_name == 'android-meaning'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -287,7 +287,7 @@ jobs:
           sample Large large-v3-q5_0 d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1
 
   tap-timing:
-    if: github.ref_name == 'android-suggestions'
+    if: github.ref_name == 'android-meaning'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

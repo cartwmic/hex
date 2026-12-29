@@ -25,6 +25,10 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var autoCapitalize: Boolean
         get() = prefs.getBoolean("autoCapitalize", true)
         set(value) { prefs.edit().putBoolean("autoCapitalize", value).apply() }
+    var sentenceContext: Boolean
+        get() = prefs.getBoolean(SENTENCE_CONTEXT, false)
+        set(value) { prefs.edit().putBoolean(SENTENCE_CONTEXT, value).apply() }
+
     var autocorrect: Boolean
         get() = prefs.getBoolean("autocorrect", true)
         set(value) { prefs.edit().putBoolean("autocorrect", value).apply() }
@@ -439,6 +443,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val HUNGARIAN_QWERTY = "hungarianQwerty"
         const val ARABIC_LAYOUT = "arabicLayout"
         const val KOREAN_LAYOUT = "koreanLayout"
+        const val SENTENCE_CONTEXT = "sentenceContext"
         const val LEARN_WORDS = "learnWords"
         const val ADAPTIVE_TOUCH = "adaptiveTouch"
         const val FAST_TAPS = "fastTaps"

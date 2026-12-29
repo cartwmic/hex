@@ -35,7 +35,7 @@ FetchContent_Declare(whisper_cpp
           COMMAND ${PATCH_EXECUTABLE} -p1 -N -t -F0 -i ${CMAKE_CURRENT_LIST_DIR}/whisper-language-choice.patch)
 FetchContent_MakeAvailable(whisper_cpp)
 
-add_library(hexspeech SHARED hexspeech.cpp)
+add_library(hexspeech SHARED hexspeech.cpp context.cpp)
 target_compile_features(hexspeech PRIVATE cxx_std_17)
 target_link_libraries(hexspeech PRIVATE whisper android log)
 target_link_options(hexspeech PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
