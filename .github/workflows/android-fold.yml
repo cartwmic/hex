@@ -82,7 +82,7 @@ jobs:
                   device(text="Try it").click()
               editor.click()
               assert device(descriptionMatches="[Qq]").wait()
-          import csv, re, xml.etree.ElementTree as ET
+          import csv, re, time, xml.etree.ElementTree as ET
           select("ly.anoma.hex", "ly.anoma.hex/.keyboard.HexKeyboard")
           editor = device(className="android.widget.EditText")
           with open("android/benchmark/typing/thumb-sentences.tsv") as source:
@@ -112,14 +112,19 @@ jobs:
                   device.screenshot(name+".png")
                   for case in cases:
                       prefix = case["before"] + " "
-                      editor.set_text(case["before"])
-                      shell("input", "keyevent", "KEYCODE_MOVE_END")
-                      device.click(*keys["space"])
-                      for letter in case["typed"]:
-                          device.click(*keys[letter])
-                      actual = editor.get_text()
+                      # Repeat only a dropped input, never a scored correction.
+                      for attempt in range(3):
+                          editor.set_text(case["before"])
+                          shell("input", "keyevent", "KEYCODE_MOVE_END")
+                          for letter in ["space", *case["typed"]]:
+                              device.click(*keys[letter])
+                              time.sleep(0.05 * (attempt + 1))
+                          actual = editor.get_text()
+                          if actual.lower() == (prefix + case["typed"]).lower(): break
+                          print("Incomplete taps", attempt, case["typed"], actual, flush=True)
                       assert actual.lower() == (prefix + case["typed"]).lower(), actual
                       device.click(*keys["space"])
+                      time.sleep(0.15)
                       actual = editor.get_text().strip()
                       expected = prefix + case["expected"]
                       print(name, case["group"], case["typed"], expected, actual, actual==expected, sep="\t", file=output, flush=True)
