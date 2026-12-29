@@ -98,3 +98,14 @@
  void whisper_free_state(struct whisper_state * state) {
      if (state) {
          whisper_kv_cache_free(state->kv_self);
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -1444,6 +1444,8 @@
+     int current_chunk = ith;
+ 
+     while (current_chunk < nchunk0 * nchunk1) {
++        const struct ggml_cplan * plan = params->threadpool->cplan;
++        if (plan->abort_callback && plan->abort_callback(plan->abort_callback_data)) break;
+         const int64_t ith0 = current_chunk % nchunk0;
+         const int64_t ith1 = current_chunk / nchunk0;
+ 
