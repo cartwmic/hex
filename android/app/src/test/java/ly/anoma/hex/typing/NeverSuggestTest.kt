@@ -642,8 +642,8 @@ class NeverSuggestTest {
         val options = linkedMapOf(
             "now" to p,
             "shift" to close.copy(translate = true),
-            "physical" to close.copy(translate = true),
-            "time" to close.copy(duration = true, translate = true)
+            "pace" to close.copy(translate = true, adaptive = true),
+            "flow" to close.copy(translate = true, adaptive = true, duration = true)
         ).mapValues { SwipeReader(SpatialDecoder(model), it.value).also { r -> r.prepare(false) } }
         for (style in listOf("reach", "free")) for (width in listOf(200, 250, 300)) {
             val pitch = (width - 3.8) / 10
