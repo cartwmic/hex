@@ -19,8 +19,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 10 --json databaseId,status --jq '[.[]|select(.status=="completed")][0].databaseId')
-          candidate=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-typing --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          run=52476532416
+          candidate=52479628360
           gh run download "$candidate" -R "$GITHUB_REPOSITORY" -n fold -D fold
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
