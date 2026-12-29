@@ -42,7 +42,7 @@ jobs:
           cmake -S whisper -B out -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF
           cmake --build out -j "$(nproc)" --target whisper
           g++ -O2 -std=c++17 native.cpp -Iwhisper/include -Iwhisper/ggml/include -Wl,--start-group $(find out -name '*.a') -Wl,--end-group -pthread -ldl -o bench
-      - name: Compare identical clips with the app's decoding settings
+      - name: Compare identical clips with full encoder context
         working-directory: android/benchmark
         run: |
           base=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1
@@ -55,12 +55,12 @@ jobs:
             curl -fsSL "$base/ggml-$model.bin" -o model.bin
             echo "$digest  model.bin" | sha256sum -c -
             mkdir "$model"
-            HEX_APP=1 ./bench model.bin 4 list > "$model/small.tsv"
+            HEX_APP=full-context ./bench model.bin 4 list > "$model/small.tsv"
             python3 score.py "$model" | sed "s/^small\b/$model/" > "$model/scores.tsv"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: synthetic-speech
+          name: synthetic-speech-full
           path: |
             android/benchmark/audio-digests.txt
             android/benchmark/*/scores.tsv

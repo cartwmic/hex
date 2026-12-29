@@ -128,7 +128,7 @@ int main(int argc, char **argv) {
         if (app) {
             const int speech=(int)std::ceil(count*50.0/16000);
             const int frames=count<=8*16000?std::min(512,(speech+192+63)/64*64):std::strcmp(appv,"full")?(speech+640+63)/64*64:1500;
-            if (frames<1500) p.audio_ctx=frames;
+            if (frames<1500 && std::strcmp(appv,"full-context")) p.audio_ctx=frames;
             p.max_tokens=std::min(220,(int)std::ceil(std::min(count,30*16000)*15.0/16000)+16);
             p.greedy.best_of=1;p.temperature=-0.8f;p.temperature_inc=1.0f;
         }
