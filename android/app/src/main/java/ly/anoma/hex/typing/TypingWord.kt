@@ -274,7 +274,14 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         val readings = nearWords && !standIn && spatial && token.length >= 2 && !protected()
         fun reading(text: String) = if (decoder.personal?.owns(text) == true) yours(text) else shown(text)
         // A reading of a token typed with no apostrophe gets no wrong truncation ("unaltro" never offers "un'altro").
-        fun read() { for (r in decision().readings) if ('\'' in lower || !truncated(r.text)) add(reading(r.text)) }
+        fun read() {
+            val options = if (model.language == "en" && token.length >= 3 && taps.size == lower.length &&
+                lower.all { it.isLetter() && model.code(it) != 0 } && !blocked(token) && decoder.personal?.owns(lower) != true &&
+                model.completions(lower, suggestSwearWords, previous).none { model.length(it) > lower.length }) {
+                decoder.alternatives(lower, taps, previous, earlierWords(), suggestSwearWords, decision())
+            } else decision().readings
+            for (r in options) if ('\'' in lower || !truncated(r.text)) add(reading(r.text))
+        }
         if (readings && token.length >= 3) read()
         for (s in short) add(s)
         // Your own words before the rest of the dictionary's (iOS lists UILexicon terms with them).
@@ -330,8 +337,18 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         }
         token = token.dropLast(1); decision = null
     }
-    private fun decision() = decision ?: guarded(decoder.decide(lookup(token.lowercase()), taps, previous, suggestSwearWords,
-        letterSpaces, shifted())).also { decision = it }
+    private fun earlierWords() = before.takeLastWhile { it.isLetter() || it in " '’" }.trim().split(' ')
+        .filter { it.isNotEmpty() }.dropLast(1).map { model.index(lookup(it.lowercase())) }.filter { it >= 0 }
+
+    private fun decision() = decision ?: run {
+        val typed = lookup(token.lowercase())
+        val initial = decoder.decide(typed, taps, previous, suggestSwearWords, letterSpaces, shifted())
+        if (model.language != "en" || token != typed || typed.length < 3 || taps.size != typed.length ||
+            typed.any { !it.isLetter() || model.code(it) == 0 } || blocked(typed) || model.index(typed) >= 0 ||
+            model.known(typed) || decoder.personal?.owns(typed) == true || initial.replace?.contains(' ') == true) initial
+        else if (initial.readings.isEmpty()) initial
+        else decoder.resolve(initial, typed, taps, previous, earlierWords())
+    }.let(::guarded).also { decision = it }
     // The word's taps moved by one key, read on the drawn keys whether or not Adaptive touch reads [taps] on your own, made
     // only when the decoder asks; null while Whole word one key off is off or a tap's place on the keys isn't known.
     private fun shifted(): (() -> List<List<SpatialDecoder.Tap>>)? {

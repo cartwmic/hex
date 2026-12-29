@@ -56,6 +56,7 @@ internal class KeyboardEngine(
     private val fastTaps: () -> FastTaps? = { null },
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
+    private val rememberSpelling: ((String, String) -> Unit)? = null,
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -105,6 +106,26 @@ internal class KeyboardEngine(
     // ([before]) and right after it ([anchor]). It is learned only once that same word ends unchanged (space or a
     // closing mark); any delete, letter or other edit drops it, so holding Delete never teaches a typo.
     private val kept = PendingKeep()
+    private val seenSpellings = HashSet<Pair<String, String>>()
+
+    fun vocabularyReset() {
+        seenSpellings.clear()
+        personalWordsChanged()
+    }
+
+    private fun observeSpelling(w: TypingWord, before: String) {
+        val save = rememberSpelling ?: return
+        if (!LearnedWords.allowed(feedback.automaticWords, secure, exactField, keyEventEditor, learnsTyping, w.standIn)) return
+        if (!before.endsWith(w.token) || !wordBeforeCursorMatches(w, before)) return
+        val model = w.decoder.model
+        val spelling = LearnedWords.candidate(w.token, before.dropLast(w.token.length), { model.code(it) != 0 },
+            w::knows, blocked = { model.neverSuggest.blocks(it, false, -1) }) ?: return
+        val key = model.language to spelling
+        if (!seenSpellings.add(key)) {
+            seenSpellings.remove(key)
+            save(model.language, spelling)
+        }
+    }
     private val shift = ShiftState()
     private var symbols = false
     private var more = false
@@ -867,7 +888,10 @@ internal class KeyboardEngine(
         val keptBefore = if (old.isNotEmpty() && sameSpelling(text, old)) b.dropLast(old.length) else null
         val inserted = (if (lead) " " else "") + (if (holds) committed else "$committed ")
         if (replace(old, inserted)) {
-            if (keptBefore != null) learn(w, old, keptBefore)
+            if (keptBefore != null) {
+                learn(w, old, keptBefore)
+                observeSpelling(w, b)
+            }
             // Looser fast taps: a correction picked for a fast word says its taps strayed further than they were read.
             if (old.isNotEmpty()) tuner?.picked(old, text, w.speed)
             resetTyping()
@@ -993,6 +1017,7 @@ internal class KeyboardEngine(
         }
         teachEnd(b); learnKept(b)
         val ok = commitToTarget(" ")
+        if (ok && w != null && !symbols && !afterSwipe && canEndWord()) observeSpelling(w, b)
         resetTyping()
         if (ok) afterSpace(now, advanceBefore(b, 0, " ")) else inputDone()
     }
@@ -1092,8 +1117,10 @@ internal class KeyboardEngine(
         // A mark, digit or Return ends the word as typed; a letter outside a word, or an emoji, is nothing to follow.
         if (value.length == 1 && !value[0].isLetter()) teachEnd(text) else adaptive?.forget()
         if (mark) learnKept(b)
-        resetTyping()
+        val observe = mark && w != null && pad == null && !afterSwipe && canEndWord()
         val ok = commitToTarget(value)
+        if (ok && observe && w != null) observeSpelling(w, text)
+        resetTyping()
         showPredictions(if (w != null && ok) advanceBefore(text, 0, value) else null)
         inputDone()
     }

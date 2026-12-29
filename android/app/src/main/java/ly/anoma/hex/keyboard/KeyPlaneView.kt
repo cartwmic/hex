@@ -475,7 +475,7 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         // which would drop a key a second finger is already on (typing the first of a sentence turns shift off).
         // A changed Labs letter-symbol setting draws them again, so the next showing picks it up.
         // Labs › Keyboard › Split keyboard when unfolded, on a screen as wide as a tablet's ([SplitKeys]).
-        val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration)
+        val split = ime.feedback.splitUnfolded && SplitKeys.applies(resources.configuration) && !ime.feedback.rightThumb(true)
         if (shown != null && page.copy(shifted = shown.shifted, locked = shown.locked) == shown &&
             letterSymbols == letterSymbolsDrawn && split == splitDrawn) {
             current = page; if (!page.symbols) relabel(page); return

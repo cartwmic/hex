@@ -41,7 +41,10 @@ class SentenceBaselineTest {
         private var now = 0L
         val engine = KeyboardEngine(this, TypingPreferences(Defaults(learning)), { Spoken.English }, { "en" },
             { SpatialDecoder(model) }, readPersonal = { PersonalWords(it, learned, emptyMap()) },
-            main = null, clock = { now }, learnWord = { word, language ->
+            main = null, clock = { now }, rememberSpelling = { language, word ->
+                assertEquals("en", language)
+                learned.add(word)
+            }, learnWord = { word, language ->
                 assertEquals("en", language)
                 learned.add(word)
             }).also { it.surface = this }
@@ -119,10 +122,13 @@ class SentenceBaselineTest {
             for (attempt in 1..3) {
                 replay.type(before, word)
                 replay.space()
+                if (attempt == 1) assertTrue(replay.learned.isEmpty())
                 val committed = replay.text.trimEnd()
                 replay.type("We mentioned", prefix)
                 println("learning\t$before $word\t$attempt\t$committed\t${replay.learned.joinToString("|")}\t${word in replay.strip}\t${replay.strip.joinToString("|")}")
             }
+            assertEquals(listOf(word), replay.learned)
+            assertTrue(word in replay.strip)
         }
     }
 
@@ -135,6 +141,16 @@ class SentenceBaselineTest {
         replay.engine.personalWordsChanged()
         replay.type("We mentioned", "Zelv")
         assertTrue("Zelvori" in replay.strip)
+    }
+
+    @Test fun privateVocabularyCountsPunctuationAndKeptSpellings() {
+        val replay = Replay()
+        replay.type("We invited", "Zelvori")
+        replay.engine.type(".")
+        assertTrue(replay.learned.isEmpty())
+        replay.type("We invited", "Zelvori")
+        replay.engine.pickSuggestion("Zelvori")
+        assertEquals(listOf("Zelvori"), replay.learned)
     }
 
     @Test fun privateFieldsDoNotTeach() {

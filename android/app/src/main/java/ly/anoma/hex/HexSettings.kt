@@ -54,6 +54,7 @@ import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.TypingPreferences
 import ly.anoma.hex.keyboard.ThumbWidth
+import ly.anoma.hex.keyboard.SplitKeys
 import ly.anoma.hex.updates.Updates
 import ly.anoma.hex.words.ImportedWordsRows
 import ly.anoma.hex.words.WordReplacementsPage
@@ -484,9 +485,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 value = if (customHeight != null) stringResource(R.string.custom_height_percent, customHeight) else stringResource(height.label),
                                 action = { open(Page.Height) })
                             Rule()
-                            val rightThumb = remember(revision) { typing.rightThumb }
+                            val wide = SplitKeys.applies(LocalConfiguration.current)
+                            val rightThumb = remember(revision, wide) { typing.rightThumb(wide) }
                             Toggle(stringResource(R.string.fold_thumb), stringResource(R.string.fold_thumb_detail), rightThumb) {
-                                typing.rightThumb = it
+                                typing.setRightThumb(wide, it)
                             }
                             if (rightThumb) {
                                 var width by remember(revision) { mutableIntStateOf(typing.thumbWidth) }
@@ -508,6 +510,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Toggle(stringResource(R.string.settings_autocorrect), stringResource(R.string.settings_autocorrect_detail), autocorrect) { typing.autocorrect = it }
                             // Shown under Autocorrect while it is on, as on iPhone (it was alone on an Experiments page, on by default).
                             if (autocorrect) { Rule(); Toggle(stringResource(R.string.settings_spatial), stringResource(R.string.settings_spatial_detail), spatial) { typing.spatial = it } }
+                            Rule(); Toggle(stringResource(R.string.fold_learn), stringResource(R.string.fold_learn_detail),
+                                typing.automaticWords, noteLines = Int.MAX_VALUE) { typing.automaticWords = it }
                             Rule(); Toggle(stringResource(R.string.settings_swipe), stringResource(R.string.settings_swipe_detail), swipe) { typing.swipe = it }
                             Rule(); Toggle(stringResource(R.string.settings_swear_words), stringResource(R.string.settings_swear_words_detail), swearWords) { typing.suggestSwearWords = it }
                             // The words the keyboard keeps and suggests are Android's own personal dictionary.
@@ -633,7 +637,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                         }
                                     }
                                 }
-                                if (learnFixes || storedFixes) {
+                                if (learnFixes || storedFixes || typing.automaticWords || typing.hasVocabulary()) {
                                     Rule()
                                     if (forgetting) {
                                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -643,7 +647,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                                 lines = 2, mod = Modifier.weight(1f))
                                             Action(stringResource(R.string.learn_fixes_cancel)) { forgetting = false }
                                             Action(stringResource(R.string.learn_fixes_delete_action)) {
-                                                fixStore.clear(); AdaptiveTouchStore.clear(context); typing.forgetFastTapsGain()
+                                                fixStore.clear(); AdaptiveTouchStore.clear(context); typing.forgetFastTapsGain(); typing.clearVocabulary()
                                                 forgetting = false
                                             }
                                         }
