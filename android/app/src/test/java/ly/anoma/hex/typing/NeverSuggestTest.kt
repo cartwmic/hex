@@ -640,7 +640,7 @@ class NeverSuggestTest {
         val context = SentenceModel()
         val sentences = java.util.zip.GZIPInputStream(File("../benchmark/typing/held-out/en.tsv.gz").inputStream())
             .bufferedReader().readLines().map { it.split('\t')[2].lowercase().split(" ").filter(String::isNotEmpty) }
-        val history = sentences.take(1100)
+        val history = sentences.drop(1100)
         val typing = word()
         val learned = history.flatten().mapNotNull { token ->
             LearnedWords.candidate(token, "", { model.code(it) != 0 }, typing::knows,
@@ -656,7 +656,8 @@ class NeverSuggestTest {
                 KeyPoint((p.x - 3.5) * pitch / grid.pitchX, (p.y - 38.5) * 58.9 / grid.pitchY)
             }, pitch, 58.9)
             val adjusted = ly.anoma.hex.keyboard.ThumbWidth.swipeGrid(layout, 1f, width < 400)
-            val published = KeyGrid(adjusted.centres, adjusted.pitchX, adjusted.pitchY)
+            val trails = List(4) { mutableListOf<String>() }
+            var last = -1
             java.util.zip.GZIPInputStream(File("paths-$style-$width.gz").inputStream()).bufferedReader().useLines { lines ->
                 for (line in lines.filterNot { it.startsWith("#") }) {
                     val cols = line.split('\t')
@@ -667,24 +668,33 @@ class NeverSuggestTest {
                     val ys = DoubleArray(points.size) { points[it][1] * 58.9 }
                     val ts = DoubleArray(points.size) { points[it][2] }
                     val pos = cols[1].toInt()
-                    val sentence = sentences[cols[0].toInt() + if (style == "reach") 1100 else 1550]
+                    val id = cols[0].toInt()
+                    val sentence = sentences[id + if (style == "reach") 0 else 550]
                     check(sentence[pos] == word)
-                    fun read(r: SwipeReader, prev: String?) = r.decode(xs, ys, ts, xs.size, adjusted, prev, 8).candidates
-                    val current = read(reader, previous)
-                    val blind = read(reader, null)
-                    val choices = read(own, previous)
-                    val prefix = sentence.take(pos).joinToString(" ")
-                    val top = choices.firstOrNull()?.text.orEmpty()
-                    val second = choices.getOrNull(1)?.text.orEmpty()
-                    val gap = if (choices.size<2) 999.0 else choices[1].cost-choices[0].cost
-                    val logits = if (second.isBlank()) emptyMap() else context.scores(prefix,listOf(top,second))
-                    val delta = if (logits.size==2) logits.getValue(second)-logits.getValue(top) else null
-                    val left = pairs[previous.orEmpty() to top] ?: 0
-                    val right = pairs[previous.orEmpty() to second] ?: 0
-                    val base = current.indexOfFirst { it.text==word }
-                    val ownRank = choices.indexOfFirst { it.text==word }
-                    val plain = blind.indexOfFirst { it.text==word }
-                    println("Tie $style $width $pos $plain $base $ownRank $gap $delta $left $right ${word in learned} ${top in learned} ${second in learned}")
+                    if (last != id) { trails.forEach { it.clear() }; last = id }
+                    val results = trails.mapIndexed { index, prefix ->
+                        // Single-key words without gestures are entered as taps.
+                        while (prefix.size < pos) prefix.add(sentence[prefix.size])
+                        val prev = prefix.lastOrNull()
+                        val choices = own.decode(xs, ys, ts, xs.size, adjusted, prev, 8).candidates
+                        val top = choices.firstOrNull()?.text.orEmpty()
+                        val second = choices.getOrNull(1)?.text.orEmpty()
+                        val gap = if (choices.size<2) 999.0 else choices[1].cost-choices[0].cost
+                        val left = pairs[prev.orEmpty() to top] ?: 0
+                        val right = pairs[prev.orEmpty() to second] ?: 0
+                        val swap = when (index) {
+                            1 -> kotlin.math.ln((right+1.0)/(left+1.0)) > gap
+                            2,3 -> if (gap>1 || (index==3 && right<=left)) false else {
+                                val scores = context.scores(prefix.joinToString(" "), listOf(top,second))
+                                scores.size==2 && scores.getValue(second)-scores.getValue(top)>=2f
+                            }
+                            else -> false
+                        }
+                        val chosen = if (swap) second else top
+                        prefix.add(chosen)
+                        if (chosen == word) 1 else 0
+                    }
+                    println("Rolling $style $width $id $pos ${results.joinToString(" ")}")
                 }
             }
         }
