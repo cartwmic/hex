@@ -107,7 +107,9 @@ jobs:
           device.press("back")
           device(text="Done").click()
           def settings():
-              shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity", "--es", "ly.anoma.hex.extra.page", "keyboard")
+              if device(text="Dictate").wait(timeout=3):
+                  device(text="Keyboard").click()
+              device(scrollable=True).scroll.toBeginning()
               assert device(textContains="Right thumb").wait()
           def practice():
               device(scrollable=True).scroll.to(className="android.widget.EditText")
@@ -115,6 +117,7 @@ jobs:
               assert device(descriptionMatches="[Qq]").wait()
           settings()
           device(textContains="Right thumb").click()
+          capture("options.png")
           assert device(textContains="300 dp").wait()
           device(textContains="Split keyboard when unfolded").click()
           practice()
