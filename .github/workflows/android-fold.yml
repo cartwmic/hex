@@ -1,7 +1,7 @@
 name: Android Fold
 on:
   push:
-    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-swipe-rolling]
+    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-prefix-check]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +30,16 @@ jobs:
           echo "7fb69ad9f6866d8983183c930e33828f326470bf6ad8bbb2ad4ed957a92e9414  app/bert.bin" | sha256sum -c -
           echo "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3  app/vocab.txt" | sha256sum -c -
           g++ -O3 -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" app/context.cpp -o app/libcontext.so
-          for width in 300 200; do
-            python3 benchmark/typing/swipe_paths.py en app/paths-reach-$width.gz --limit 550 --seed 9201 --flow 0.45 --hesitate 0.12 --thumb "$width"
-            python3 benchmark/typing/swipe_paths.py en app/paths-free-$width.gz --limit 550 --seed 867 --flow 0.75 --hesitate 0.05 --thumb "$width" --rate 60
+          sed -n '2,49p' benchmark/english.tsv | cut -f6 > app/new.txt
+          awk -F '\t' 'NR>1 && !seen[tolower($2" "$4)]++ {print $2, $4}' benchmark/typing/thumb-sentences.tsv >> app/new.txt
+          for word in water want walk warm wait wash wall wake watch wave way waste walkaway waist wander wallet wagon was walking wanted; do
+            for prefix in "we can see the word" "the next word is" "please spell" "I wrote" "it says" "the title was" "the correct spelling is" "show me" "can you say" "I heard"; do
+              echo "$prefix $word" >> app/new.txt
+            done
+          done
+          for width in 200; do
+            python3 benchmark/typing/swipe_paths.py en app/paths-reach-$width.gz --limit 550 --seed 12150 --flow 0.45 --hesitate 0.12 --thumb "$width"
+            python3 benchmark/typing/swipe_paths.py en app/paths-free-$width.gz --limit 550 --seed 4489 --flow 0.75 --hesitate 0.05 --thumb "$width" --rate 60
           done
           ./gradlew :app:testDebugUnitTest --tests '*NeverSuggestTest.swipeWidths' -x prepareSpeechModel
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

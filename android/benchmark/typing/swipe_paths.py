@@ -339,7 +339,8 @@ def main():
             return
         with gzip.open(os.path.join(HERE, "held-out", f"{a.lang}.tsv.gz"), "rt", encoding="utf-8") as src:
             sentences = [line.rstrip("\n").split("\t")[2].lower() for line in src]
-        sentences = sentences[:550] if a.seed == 9201 else sentences[550:1100]
+        with open("app/new.txt") as source:
+            sentences = source.read().lower().splitlines()
         rng = SplitMix64((a.seed * 7919 + SEED_OFFSET[a.lang]) & MASK)
         for n, sentence in enumerate(sentences[:a.limit]):
             words = [w for w in sentence.split(" ") if w]  # as Swift's split: no empty words
