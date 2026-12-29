@@ -637,7 +637,20 @@ class NeverSuggestTest {
     @Test fun swipeWidths() {
         val reader = swipeReader("en")
         val model = reader.model
-        for (style in listOf("reach", "free")) for (width in listOf(400, 300, 250, 200)) {
+        val context = SentenceModel()
+        val sentences = java.util.zip.GZIPInputStream(File("../benchmark/typing/held-out/en.tsv.gz").inputStream())
+            .bufferedReader().readLines().map { it.split('\t')[2].lowercase().split(" ").filter(String::isNotEmpty) }
+        val history = sentences.take(1100)
+        val typing = word()
+        val learned = history.flatten().mapNotNull { token ->
+            LearnedWords.candidate(token, "", { model.code(it) != 0 }, typing::knows,
+                blocked = { model.neverSuggest.blocks(it, false, -1) })
+        }.groupingBy { it }.eachCount().filterValues { it >= 2 }.keys
+        val personal = SpatialDecoder(model).also { it.personal = PersonalWords(model, learned, emptyMap()) }
+        val own = SwipeReader(personal).also { it.prepare(false) }
+        val pairs = history.flatMap { it.zipWithNext() }.groupingBy { it }.eachCount()
+        println("LearnedCount ${learned.size}")
+        for (style in listOf("reach", "free")) for (width in listOf(300, 200)) {
             val pitch = (width - 3.8) / 10
             val layout = KeyGrid(grid.centres.mapValues { (_, p) ->
                 KeyPoint((p.x - 3.5) * pitch / grid.pitchX, (p.y - 38.5) * 58.9 / grid.pitchY)
@@ -653,9 +666,25 @@ class NeverSuggestTest {
                     val xs = DoubleArray(points.size) { points[it][0] * pitch }
                     val ys = DoubleArray(points.size) { points[it][1] * 58.9 }
                     val ts = DoubleArray(points.size) { points[it][2] }
-                    fun rank(g: KeyGrid) = reader.ranked(reader.decode(xs, ys, ts, xs.size, g, previous, 8).candidates).indexOf(word)
-                    val got = "now=${rank(published)} pace=${rank(adjusted)}"
-                    println("Replay $style-$width ${cols[0]} ${cols[1]} ${word.length} $got")
+                    val pos = cols[1].toInt()
+                    val sentence = sentences[cols[0].toInt() + if (style == "reach") 1100 else 1550]
+                    check(sentence[pos] == word)
+                    fun read(r: SwipeReader, prev: String?) = r.decode(xs, ys, ts, xs.size, adjusted, prev, 8).candidates
+                    val current = read(reader, previous)
+                    val blind = read(reader, null)
+                    val choices = read(own, previous)
+                    val prefix = sentence.take(pos).joinToString(" ")
+                    val top = choices.firstOrNull()?.text.orEmpty()
+                    val second = choices.getOrNull(1)?.text.orEmpty()
+                    val gap = if (choices.size<2) 999.0 else choices[1].cost-choices[0].cost
+                    val logits = if (second.isBlank()) emptyMap() else context.scores(prefix,listOf(top,second))
+                    val delta = if (logits.size==2) logits.getValue(second)-logits.getValue(top) else null
+                    val left = pairs[previous.orEmpty() to top] ?: 0
+                    val right = pairs[previous.orEmpty() to second] ?: 0
+                    val base = current.indexOfFirst { it.text==word }
+                    val ownRank = choices.indexOfFirst { it.text==word }
+                    val plain = blind.indexOfFirst { it.text==word }
+                    println("Tie $style $width $pos $plain $base $ownRank $gap $delta $left $right ${word in learned} ${top in learned} ${second in learned}")
                 }
             }
         }
