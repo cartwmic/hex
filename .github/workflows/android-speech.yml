@@ -1,7 +1,7 @@
 name: English CPU dictation
 on:
   push:
-    branches: [android-compare-parakeet]
+    branches: [android-read-speech]
 permissions:
   contents: read
 jobs:
@@ -15,19 +15,31 @@ jobs:
         run: |
           set -eo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y espeak-ng sox
+          sudo apt-get install -y sox libsox-fmt-all
           mkdir wavs
-          head -49 english.tsv > corpus.tsv
-          tail -n +2 corpus.tsv | while IFS=$'\t' read -r id lang voice rate noise sentence; do
-            espeak-ng -v "$voice" -s "$rate" -w speech.wav "$sentence"
-            sox -R speech.wav -r 16000 -c 1 -b 16 "wavs/$id.wav" pad 0.2 0.4
-            echo "$id en" >> list
+          head -1 corpus.tsv > selected
+          printf '%s\n' 'LibriSpeech ASR corpus, Panayotov et al. https://www.openslr.org/12/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ Selected excerpts converted to mono WAV.' > credits.txt
+          for group in clean other; do
+            curl --retry 2 -fsSL "https://www.openslr.org/resources/12/test-$group.tar.gz" -o "test-$group.tar.gz"
+            if [[ "$group" == clean ]]; then digest=32fa31d27d2e1cad72775fee3f4849a9; else digest=fb5a50374b501bb3bac4815ee91d3135; fi
+            echo "$digest  test-$group.tar.gz" | md5sum -c -
+            tar xzf "test-$group.tar.gz"
+            cat LibriSpeech/test-"$group"/*/*/*.trans.txt | LC_ALL=C sort | awk -F- '!seen[$1]++ && ++n<=24' > records
+            while read -r id sentence; do
+              IFS=- read -r reader chapter rest <<< "$id"
+              sox -R "LibriSpeech/test-$group/$reader/$chapter/$id.flac" -r 16000 -c 1 -b 16 "wavs/$id.wav"
+              printf '%s\ten\treader\t0\t%s\t%s\n' "$id" "$group" "$sentence" >> selected
+              echo "$id en" >> list
+            done < records
           done
+          test "$(wc -l < list)" -eq 48
+          mv selected corpus.tsv
           sha256sum wavs/*.wav > digests.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: artificial
+          name: reading
           path: |
+            android/benchmark/credits.txt
             android/benchmark/wavs
             android/benchmark/digests.txt
             android/benchmark/corpus.tsv
