@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   context:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -21,7 +21,7 @@ jobs:
           ./gradlew :app:testDebugUnitTest --tests '*.SentenceBaselineTest.sentences'
       - name: Compare a frozen masked word model against the installed keyboard logic
         run: |
-          python3 -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
           python3 -m pip install transformers==4.53.3
           mkdir context-model
           base=https://huggingface.co/google/bert_uncased_L-2_H-128_A-2/resolve/30b0a37ccaaa32f332884b96992754e246e48c5f
