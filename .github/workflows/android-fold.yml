@@ -1,48 +1,18 @@
-name: Android Fold
+name: Android signed update
 on:
   push:
-    branches: [android-fold]
-  workflow_dispatch:
-
+    branches: [android-update]
 permissions:
   contents: read
-
 jobs:
-  keyboard:
+  update:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        version: [original, fold]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ matrix.version == 'original' && 'd4d2827f8abb8fa1f05e29cb8f1c6583a49a2aa5' || github.sha }}
-          persist-credentials: false
-      - run: |
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-      - working-directory: android
+      - env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          key="$RUNNER_TEMP/build.p12"
-          keytool -genkeypair -keystore "$key" -alias build -storepass temporary -keyalg RSA -dname 'CN=Temporary'
-          export HEX_ANDROID_KEYSTORE_PROPERTIES="$RUNNER_TEMP/build.properties"
-          printf 'storeFile=build.p12\nstorePassword=temporary\nkeyAlias=build\nkeyPassword=temporary\n' > "$HEX_ANDROID_KEYSTORE_PROPERTIES"
-          ./gradlew :app:test :app:assembleRelease --continue
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: ${{ matrix.version }}
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/test-results/**/TEST-*.xml
-          if-no-files-found: error
-
-  coexist:
-    needs: keyboard
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+          gh release download fold-0.2.4-1 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
+          echo "a57b3519c53d8d77a4ebb68e5a00fd7ff414aa13c6e3a1c2e3855208f635c78c  old/HexFold.apk" | sha256sum -c -
       - run: |
           set -eo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -64,19 +34,8 @@ jobs:
           until [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; do sleep 2; done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install original/outputs/apk/release/app-release.apk
-          adb install fold/outputs/apk/release/app-release.apk
-          for package in ly.anoma.hex ly.anoma.hex.fold; do
-            adb shell am start -W -n "$package/ly.anoma.hex.MainActivity"
-            adb shell ime list -a -s | grep -F "$package/"
-            adb shell pidof "$package"
-          done
-          adb shell ime list -a -s
-          for service in ly.anoma.hex/.keyboard.HexKeyboard ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard; do
-            adb shell ime enable "$service"
-            adb shell ime set "$service"
-            adb shell settings get secure default_input_method | grep -Fx "$service"
-          done
+          adb install old/HexFold.apk
+          adb shell ime enable ly.anoma.hex.fold/ly.anoma.hex.keyboard.HexKeyboard
       - name: Exercise installed keyboards
         run: |
           python3 -m pip install 'uiautomator2==3.3.3'
@@ -107,35 +66,9 @@ jobs:
               for letter in word:
                   device(descriptionMatches=f"[{letter.upper()}{letter}]").click()
               assert device(className="android.widget.EditText", textMatches="(?i)" + word).wait()
-          select("ly.anoma.hex", "ly.anoma.hex/.keyboard.HexKeyboard")
-          enter("hel")
-          print("Original entered hel")
           package = "ly.anoma.hex.fold"
-          select(package, package + "/ly.anoma.hex.keyboard.HexKeyboard")
-          button = device(description="Clipboard")
-          first = bounds("Clipboard")
-          enter("hel")
-          assert first == bounds("Clipboard")
-          capture("suggestions.png")
-          device(description="Turn on right thumb").click()
-          assert device(descriptionMatches="[Qq]").info["bounds"]["left"] >= 180
-          assert first == bounds("Clipboard")
-          capture("right.png")
-          device(description="Use full width").click()
-          assert device(descriptionMatches="[Qq]").info["bounds"]["left"] < 30
-          assert first == bounds("Clipboard")
-          button.click()
-          assert device(text="Paste").wait()
-          device(description="Done").click()
-          editor = device(className="android.widget.EditText")
-          bounds = editor.info["bounds"]
-          device.long_click(bounds["left"] + 40, bounds["top"] + 52)
-          device(textMatches="(?i)copy").click()
-          shell("input", "keyevent", "KEYCODE_MOVE_END")
-          button.long_click()
-          pasted = device(className="android.widget.EditText", textMatches="(?i)helhel").wait(timeout=4)
-          print("Pasted once", pasted)
-          capture("paste.png")
+          service = package + "/ly.anoma.hex.keyboard.HexKeyboard"
+          select(package, service)
           device.press("back")
           device(text="Done").click()
           def settings():
@@ -154,24 +87,27 @@ jobs:
           device(textContains="Right thumb").click()
           capture("options.png")
           assert device(textContains="300 dp").wait()
-          device(textContains="Split keyboard when unfolded").click()
+          slider = bounds("Keyboard width")
+          device.click(slider["left"] + (slider["right"] - slider["left"]) // 4, (slider["top"] + slider["bottom"]) // 2)
+          assert device(text="300 dp").wait_gone(timeout=3)
+          width = device(textMatches="[0-9]+ dp").get_text()
+          print("Selected", width, flush=True)
+          device(text="Clipboard history").click()
+          capture("before.png")
           practice()
-          left = device(descriptionMatches="[Qq]").info["bounds"]["left"]
-          assert left >= 180, left
-          capture("thumb.png")
           enter("hel")
-          device.press("back")
-          shell("wm", "size", "1440x1560")
-          settings()
-          practice()
-          t = device(descriptionMatches="[Tt]").info["bounds"]
-          y = device(descriptionMatches="[Yy]").info["bounds"]
-          assert y["left"] - t["right"] > t["right"] - t["left"], (t, y)
-          device(className="android.widget.EditText").set_text("")
-          enter("hey")
-          capture("split.png")
-          print("Right thumb on cover and split on wide display")
-          assert pasted
+          editor = device(className="android.widget.EditText")
+          b = editor.info["bounds"]
+          device.long_click(b["left"] + 40, (b["top"] + b["bottom"]) // 2)
+          device(textMatches="(?i)copy").click()
+          shell("input", "keyevent", "KEYCODE_MOVE_END")
+          device(description="Clipboard").click()
+          device(descriptionMatches="(?i)hel").long_click()
+          device(text="Pin").click()
+          pinned = device(descriptionMatches="(?i)hel, pinned")
+          assert pinned.wait()
+          capture("pinned.png")
+          print("Pinned sample in first release", flush=True)
           PY
       - name: Save emulator evidence
         if: always()
@@ -186,20 +122,3 @@ jobs:
           path: |
             *.png
             emulator.log
-
-  typing:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-          python3 android/benchmark/typing/quality-gate.py en --adaptive
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: typing
-          path: android/build/typing-quality.json
-          if-no-files-found: error
