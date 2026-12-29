@@ -41,9 +41,12 @@ jobs:
           echo '45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d  model.tar.bz2' | sha256sum -c -
           mkdir runtime model results
           for file in runtime model; do tar xjf "$file.tar.bz2" --strip-components=1 -C "$file"; done
-          ls -l model runtime/include runtime/lib
-          wc -c model.tar.bz2 model/*.int8.onnx model/tokens.txt
-          g++ -O2 -std=c++17 -DPARAKEET native.cpp -Iruntime/include -Lruntime/lib -lsherpa-onnx-c-api -o bench
+          header=runtime/include/sherpa-onnx/c-api/c-api.h
+          mkdir -p "$(dirname "$header")"
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.2/sherpa-onnx/c-api/c-api.h -o "$header"
+          echo "1f738de63a206328253ff471edda96b011fa1bd6f2a028f82967a7761abc2edd  $header" | sha256sum -c -
+          wc -c model.tar.bz2 model/*.int8.onnx model/*.weights model/tokens.txt
+          g++ -O2 -std=c++17 -DPARAKEET native.cpp -Iruntime/include -Lruntime/lib -Wl,-rpath-link,runtime/lib -lsherpa-onnx-c-api -o bench
           export LD_LIBRARY_PATH="$PWD/runtime/lib"
           for pass in 1 2; do
             ./bench model 4 list > results/parakeet.tsv
