@@ -235,16 +235,25 @@ internal class SpatialDecoder(val model: TypingModel) {
         if (' ' in best.text || model.index(best.text) < 0) return initial
         val runner = ranked.getOrNull(1)
         if (runner != null && previous >= 0) {
-            // A frequent word can win on popularity alone. With competing readings, require
-            // the preceding word itself to give the winner the usual correction margin.
-            fun support(reading: Reading): Double {
-                val word = model.index(reading.text)
-                if (word < 0) return 0.0
-                return lmWeight * (model.languageCost(-1, word) - model.languageCost(previous, word))
+            // If several words preserve every typed letter and fill one gap, the taps
+            // cannot distinguish them. Require the context to favor one over the rest.
+            val completions = initial.readings.filter { candidate ->
+                val word = candidate.text
+                word.length == typed.length + 1 && word.all(Char::isLetter) &&
+                    word.indices.any { word.removeRange(it, it + 1) == typed }
             }
-            if (runner.cost - best.cost < 2.0 || support(best) - ranked.drop(1).maxOf(::support) < 2.0)
-                return Decision(null, ranked.map { candidate -> initial.readings.first { it.text == candidate.text } })
-        } else if (runner != null && runner.cost - best.cost < 2.0)
+            if (completions.size > 1) {
+                fun support(reading: Reading): Double {
+                    val word = model.index(reading.text)
+                    if (word < 0) return 0.0
+                    return lmWeight * (model.languageCost(-1, word) - model.languageCost(previous, word))
+                }
+                val competing = completions.filter { it.text != best.text }
+                if (runner.cost - best.cost < 2.0 || support(best) - competing.maxOf(::support) < 2.0)
+                    return Decision(null, completions + initial.readings.filterNot { it in completions })
+            }
+        }
+        if (runner != null && runner.cost - best.cost < 2.0)
             return if (best.text == initial.replace) initial else initial.copy(replace = null)
         // A cluster of adjacent-key slips costs less than the same number of unrelated
         // edits. Require a single reading, with every substituted key in tap range.
