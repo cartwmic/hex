@@ -37,7 +37,7 @@ jobs:
               echo "$prefix $word" >> app/new.txt
             done
           done
-          for width in 200; do
+          for width in 300 200; do
             python3 benchmark/typing/swipe_paths.py en app/paths-reach-$width.gz --limit 550 --seed 12150 --flow 0.45 --hesitate 0.12 --thumb "$width"
             python3 benchmark/typing/swipe_paths.py en app/paths-free-$width.gz --limit 550 --seed 4489 --flow 0.75 --hesitate 0.05 --thumb "$width" --rate 60
           done
