@@ -168,7 +168,10 @@ class HexKeyboard : InputMethodService() {
         if (key == TypingPreferences.HUNGARIAN_QWERTY) engine.hungarianQwertyChanged()
         if (key == TypingPreferences.SPLIT_UNFOLDED) engine.splitChanged()
         if (key == TypingPreferences.RIGHT_THUMB || key == TypingPreferences.THUMB_WIDTH ||
-            key == TypingPreferences.SPLIT_UNFOLDED) view?.requestLayout()
+            key == TypingPreferences.SPLIT_UNFOLDED) {
+            view?.requestLayout()
+            view?.toolsChanged()
+        }
         // Labs › Keyboard › Arabic layout: turning it on or off draws العربية's keys, or the layout it falls back to.
         if (key == TypingPreferences.ARABIC_LAYOUT || key == TypingPreferences.KOREAN_LAYOUT) engine.configureTyping()
         if (key == TypingPreferences.LOCAL_CURRENCY) engine.localCurrencyChanged()

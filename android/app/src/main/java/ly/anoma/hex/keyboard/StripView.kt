@@ -203,7 +203,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             words[i].apply {
                 useInter(450); gravity = Gravity.CENTER; setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_DIP, StripText.SIZE)
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false
-                setPadding(dp(10), 0, dp(10), 0); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                setPadding(dp(4), 0, dp(4), 0); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             slotViews[i].apply {
                 isFocusable = true
@@ -337,6 +337,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         hexKey.layoutParams = (hexKey.layoutParams as LayoutParams).apply { gravity = edge }.ends(side, 0)
         // Labs › Keyboard › Clipboard keys sit next to the Hex key: the idle row's end, or its start with the key on the left.
         val params = clipKeysRow.layoutParams
+        clipKeysRow.layoutDirection = if (left) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
         idleRow.removeView(clipKeysRow)
         if (left) idleRow.addView(clipKeysRow, 0, params) else idleRow.addView(clipKeysRow, params)
     }
@@ -488,7 +489,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             emoji = { !compact && ime.engine.emojiAvailable }, canUndo = { ime.engine.canUndoAutocorrection },
             clipboard = { ime.hasClipboard() }, history = { ime.feedback.clipboardHistory })
             .filterNot { it == StripTool.Clipboard }
-        val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact,
+        // Reserve a full slot for each suggestion before adding duplicate clipboard shortcuts.
+        val fixed = side * 2 + hexWidth + dp(44 * 2 + 40 + if (swap) 40 else 0)
+        val room = dp(resources.configuration.screenWidthDp) - fixed
+        val shortcutsFit = !show || room >= dp(36 * 2 + 56 * Suggestion.SLOTS)
+        val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact && shortcutsFit,
             free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
             secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
         clipKeysRow.visibility = if (compact) GONE else VISIBLE
