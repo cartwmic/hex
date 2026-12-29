@@ -330,7 +330,7 @@ Java_ly_anoma_hex_speech_Whisper_language(JNIEnv *env, jobject) {
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboolean small, jshortArray samples,
+Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboolean sizeWindow, jshortArray samples,
                                          jint count, jint threads, jstring language, jboolean translate, jstring prompt,
                                          jlong job, jlong version) {
     try {
@@ -378,7 +378,7 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
     // worse than the full window; at 576 and less clips start to lose words, so don't lower it without
     // rerunning the long-clip check (benchmark/README.md). The bundled tiny model keeps the full window;
     // shortened, it repeats itself.
-    if (small) {
+    if (sizeWindow) {
         const int speech = static_cast<int>(std::ceil(count * 50.0 / 16000));
         const int frames = count <= 8 * 16000 ? std::min(512, (speech + 192 + 63) / 64 * 64) : (speech + 640 + 63) / 64 * 64;
         if (frames < 1500) params.audio_ctx = frames;
@@ -519,7 +519,7 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
     // Diagnostics identify the engine and task only; no audio or recognized text is logged.
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     __android_log_print(ANDROID_LOG_DEBUG, "HexSpeech", "%s %s %s in %lld ms, %d samples, %d threads, window %d, max %d tokens%s",
-                        small ? "small" : "full window", translate ? "translate" : "transcribe",
+                        params.audio_ctx ? "short window" : "full window", translate ? "translate" : "transcribe",
                         status == 0 ? "complete" : params.abort_callback(&request) ? "abandoned" : "failed", static_cast<long long>(ms),
                         count, params.n_threads, params.audio_ctx, params.max_tokens, why != 0 ? ", again without the prompt" : "");
 #endif

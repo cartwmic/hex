@@ -50,6 +50,13 @@ class LocalSampleTest {
                 val pcm = context.assets.open("speed-test.wav").use {
                     checkNotNull(ly.anoma.hex.diagnostics.wavSamples(it.readBytes())).copyOf(48000)
                 }
+                if (store == ModelStore.large) {
+                    val brief = checkNotNull(SpeechModel.measure(context, pcm, SpeechModel.threads,
+                        SpeechModel.threads, SpeechModel.poolMask, 41L, store))
+                    assertTrue(brief.text.isNotBlank())
+                    assertEquals(384L, brief.timings[5])
+                    android.util.Log.i("ModelProbe", "Large v3 3s window=384 elapsedMs=${brief.wallMs}")
+                }
                 val dictation = java.util.concurrent.FutureTask { speech.decode(pcm, pcm.size, options, 42L) }
                 Thread(dictation).start()
                 Thread.sleep(1500)
