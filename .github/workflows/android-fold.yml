@@ -113,8 +113,9 @@ jobs:
           capture("options.png")
           assert device(textContains="300 dp").wait()
           slider = bounds("Keyboard width")
-          device.click(slider["left"] + 2, (slider["top"] + slider["bottom"]) // 2)
-          assert device(text="300 dp").wait_gone(timeout=3)
+          y = (slider["top"] + slider["bottom"]) // 2
+          device.swipe((slider["left"] + slider["right"]) // 2, y, 5, y, 0.5)
+          assert device(text="200 dp").wait(timeout=5)
           width = device(textMatches="[0-9]+ dp").get_text()
           print("Selected", width, flush=True)
           device(text="Clipboard history").click()
