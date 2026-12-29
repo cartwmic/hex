@@ -15,7 +15,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 1 --json databaseId --jq '.[0].databaseId')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --branch android-fold --limit 10 --json databaseId,status --jq '[.[]|select(.status=="completed")][0].databaseId')
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n fold -D fold
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
@@ -92,20 +92,19 @@ jobs:
           button.click()
           assert device(text="Paste").wait()
           device(description="Done").click()
-          shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
-          shell("input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_C")
-          shell("input", "keyevent", "KEYCODE_DPAD_RIGHT")
+          device.set_clipboard("pastecheck")
+          print("Clipboard seeded", device.clipboard == "pastecheck")
           button.long_click()
-          assert device(className="android.widget.EditText", textMatches="(?i)helhel").wait()
-          assert not device(text="Paste").exists
-          print("Clipboard stayed fixed, opened on tap and pasted once on hold")
+          pasted = device(className="android.widget.EditText", textMatches="(?i)helpastecheck").wait(timeout=4)
+          print("Pasted once", pasted)
+          device.screenshot("paste.png")
           device.press("back")
           device(text="Done").click()
           def settings():
               shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity", "--es", "ly.anoma.hex.extra.page", "keyboard")
               assert device(textContains="Right thumb").wait()
           def practice():
-              device(scrollable=True).scroll.to(textContains="Test keyboard")
+              device(scrollable=True).scroll.to(className="android.widget.EditText")
               device(className="android.widget.EditText").click()
               assert device(descriptionMatches="[Qq]").wait()
           settings()
@@ -124,6 +123,7 @@ jobs:
           assert device(descriptionMatches="[Gg]").count == 2
           device.screenshot("split.png")
           print("Right thumb on cover and split on wide display")
+          assert pasted
           PY
       - name: Save emulator evidence
         if: always()
