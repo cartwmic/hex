@@ -9,29 +9,12 @@ permissions:
   actions: read
 
 jobs:
-  sample:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 9951c5f424313dd6eb25df70eb81e1d9f1408267
-          persist-credentials: false
-      - working-directory: android
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'ndk;27.2.12479018' 'cmake;3.22.1'
-          ./gradlew :app:assembleDebug
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: experiment
-          path: android/app/build/outputs/apk/debug/app-debug.apk
   coexist:
-    needs: sample
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        keyboard: [fold, current]
+        keyboard: [fold]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -43,13 +26,10 @@ jobs:
         run: |
           run=52476532416
           gh run download 52503527065 -R "$GITHUB_REPOSITORY" -n context -D comparison
-          if [[ "${{ matrix.keyboard }}" == current ]]; then
-            gh release download fold-0.2.4-5 -R "$GITHUB_REPOSITORY" -p HexFold.apk
-            echo "985fb7ed5f550e65903c81e56450869512783c9ed90a85cfa2811a0ca2db8041  HexFold.apk" | sha256sum -c -
-          else
-            gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n experiment -D experiment
-            mv experiment/app-debug.apk HexFold.apk
-          fi
+          gh run download 52508334768 -R "$GITHUB_REPOSITORY" -n signed-pair -D pair
+          mv pair/new/HexFold.apk HexFold.apk
+          echo "c6f651e2ffa0cc35428929e45ae5613f1b8cc484de223194aba9583b72cee711  HexFold.apk" | sha256sum -c -
+          gh run download 52502775003 -R "$GITHUB_REPOSITORY" -n context -D tuning
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n original -D original
       - run: |
           set -eo pipefail
@@ -111,6 +91,9 @@ jobs:
           editor = device(className="android.widget.EditText")
           with open("comparison/results.tsv") as scores:
               held = {r["typed"] for r in csv.DictReader(scores, delimiter="\t") if r["group"] == "context"}
+          with open("tuning/results.tsv") as scores:
+              tuned = {r["typed"] for r in csv.DictReader(scores, delimiter="\t") if r["group"] == "context"}
+          assert len(tuned) == 61 and len(held) == 62 and tuned.isdisjoint(held)
           with open("android/benchmark/typing/context-pairs.tsv") as source:
               cases = list(csv.DictReader(source, delimiter="\t"))
           cases = [r for r in cases if r["group"] == "context" and r["typed"] in held]
@@ -160,7 +143,9 @@ jobs:
                               if node.get("package") != package: continue
                               label = node.get("content-desc", "")
                               if label.startswith(("Suggest ", "Correction ")):
-                                  offered.append(label.split(" ", 1)[1])
+                                  x = int(re.findall(r"[0-9]+", node.get("bounds"))[0])
+                                  offered.append((x, label.split(" ", 1)[1]))
+                          offered = [word for x, word in sorted(offered)]
                       assert len(offered) <= 3
                       device.click(*keys["space"])
                       time.sleep(0.15)
@@ -181,3 +166,41 @@ jobs:
           path: |
             *.png
             corrections.tsv
+
+  context:
+    needs: coexist
+    env:
+      HELD_OUT: "yes"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: thumb-fold
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 52503719764 -R "$GITHUB_REPOSITORY" -n thumb-current -D previous
+      - name: Compare a frozen masked word model against the installed keyboard logic
+        run: |
+          python3 -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install transformers==4.53.3
+          mkdir context-model
+          base=https://huggingface.co/google/bert_uncased_L-2_H-128_A-2/resolve/30b0a37ccaaa32f332884b96992754e246e48c5f
+          for file in config.json vocab.txt model.safetensors; do
+            curl -fsSL --retry 2 "$base/$file" -o "context-model/$file"
+          done
+          echo "7fb69ad9f6866d8983183c930e33828f326470bf6ad8bbb2ad4ed957a92e9414  context-model/model.safetensors" | sha256sum -c -
+          wc -c context-model/*
+          export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+          export CONTEXT_REPLAY=corrections.tsv
+          set -o pipefail
+          python3 android/benchmark/typing/quality-gate.py | tee results.tsv
+          CONTEXT_SUMMARY=results.tsv python3 android/benchmark/typing/quality-gate.py | tee summary.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: context
+          path: |
+            results.tsv
+            summary.txt

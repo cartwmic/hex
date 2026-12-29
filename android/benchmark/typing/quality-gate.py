@@ -314,7 +314,99 @@ def score(lang, mapping, cases, limits, tmp, command):
                 critical_cases=critical, failed=failed, passed=not failed, _input=path, _output=output)
 
 
+def context_trial(report):
+    """Offline comparison of the real strip choices on an independent set of invented sentences."""
+    from concurrent.futures import ThreadPoolExecutor
+    import csv
+    import torch
+    from transformers import AutoModelForMaskedLM, BertTokenizerFast
+    torch.set_num_threads(1)
+    model = AutoModelForMaskedLM.from_pretrained("context-model", local_files_only=True, use_safetensors=True).eval()
+    tokenizer = BertTokenizerFast(vocab_file="context-model/vocab.txt")
+    vocab = tokenizer.get_vocab()
+    assert len(vocab) == 30522
+
+    @torch.inference_mode()
+    def rank(prefix, candidates):
+        start = time.perf_counter_ns()
+        cpu = time.thread_time_ns()
+        inputs = tokenizer(prefix + ' [MASK].', return_tensors='pt')
+        index = inputs.input_ids[0].tolist().index(tokenizer.mask_token_id)
+        logits = model(**inputs).logits[0, index]
+        scores = sorted(((float(logits[vocab[word]]), word) for word in candidates), reverse=True)
+        return scores, (time.perf_counter_ns()-start)/1e6, (time.thread_time_ns()-cpu)/1e6
+
+    with open(report) as data, open("previous/corrections.tsv") as old:
+        rows = list(csv.reader(data, delimiter="\t"))
+        previous = list(csv.reader(old, delimiter="\t"))
+    assert len(rows) == len(previous) == 124
+    assert len({row[3] for row in rows}) == len(rows)
+    print("group", "typed", "expected", "base", "trial", "first_offer", "worker_ms", "cpu_ms", "base_offer", "turnaround_ms", "offered", "previously_offered", sep="\t")
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        for row, prior in zip(rows, previous):
+            name, group, typed, target, result, _, _, offers = row
+            assert name == "fold" and prior[0] == "current" and group == "context"
+            assert row[1:4] == prior[1:4]
+            before, expected = target.rsplit(" ", 1)
+            assert result.startswith(before + " ")
+            old = prior[-1]
+            baseline = result[len(before)+1:]
+            trial = baseline
+            choices = list(dict.fromkeys(w.lower() for w in offers.split("|") if w and w.lower() != typed))
+            candidates = [word for word in choices if word in vocab]
+            wall = cpu = elapsed = 0
+            original = choices[0] if choices else ""
+            first = original
+            # Never change a kept word. Measure whether ranking the competing suggestions
+            # improves the first choice separately from the decision on space.
+            if group in ("context", "keep") and len(candidates) > 1 and original in candidates:
+                start = time.perf_counter_ns()
+                scores, wall, cpu = worker.submit(rank, before, candidates).result()
+                elapsed = (time.perf_counter_ns()-start)/1e6
+                first = scores[0][1]
+                if baseline in candidates:
+                    # Reuse the keyboard's two-nat margin between competing readings.
+                    trial = first if scores[0][0] - scores[1][0] >= 2 else typed
+            print(group, typed, expected, baseline, trial, first, round(wall, 3), round(cpu, 3),
+                  original, round(elapsed, 3), expected in offers.split("|"), expected in old.split("|"), sep="\t")
+
+
+def context_summary(path):
+    """Summarize paired outcomes without treating an unchanged typo as a substitution."""
+    import csv
+    import statistics
+    with open(path) as data:
+        rows = list(csv.DictReader(data, delimiter="\t"))
+    for group in ("context", "keep", "thumb", "neighbor", "swap", "double", "two", "personal"):
+        cases = [row for row in rows if row["group"] == group]
+        if not cases: continue
+        def outcome(row, field):
+            word = row[field]
+            if word == row["expected"]:
+                return "correct"
+            return "kept" if word == row["typed"] else "wrong"
+        print(group, len(cases), "previous", sum(r["previously_offered"]=="True" for r in cases),
+              "now", sum(r["offered"]=="True" for r in cases))
+        print("baseline to trial", Counter((outcome(r, "base"), outcome(r, "trial")) for r in cases))
+        if group != "keep":
+            print("correct leftmost alternative to top ranked",
+                  Counter((r["base_offer"] == r["expected"], r["first_offer"] == r["expected"]) for r in cases))
+            print("available", sum(r["offered"] == "True" for r in cases))
+        calls = [row for row in cases if float(row["turnaround_ms"]) > 0]
+        print("calls", len(calls))
+        if calls:
+            for key in ("turnaround_ms", "cpu_ms"):
+                times = sorted(float(row[key]) for row in calls)
+                print(key, "median", statistics.median(times), "p95", times[(95*len(times)-1)//100], "sum", round(sum(times), 2))
+    expected = 124 if os.environ.get("HELD_OUT") == "yes" else 122
+    assert len(rows) == expected
+
+
 def main():
+    if os.environ.get("CONTEXT_SUMMARY"):
+        return context_summary(os.environ["CONTEXT_SUMMARY"])
+    if os.environ.get("CONTEXT_REPLAY"):
+        return context_trial(os.environ["CONTEXT_REPLAY"])
     maps, cases, limits = map(config, ['accent-keys.json', 'critical-cases.json', 'thresholds.json'])
     languages = sorted(p.stem for p in MODELS.glob('*.hextm') if (HERE/'held-out'/(p.stem+'.tsv.gz')).is_file())
     # A language may be configured before Android has its model (Polish: iOS's typing-gate.py).
