@@ -303,9 +303,12 @@ internal class SpeechPreferences(private val context: Context) {
     var fieldWords: Boolean
         get() = prefs.getBoolean("fieldWords", false)
         set(value) { prefs.edit().putBoolean("fieldWords", value).apply() }
-    var turbo: Boolean
-        get() = prefs.getBoolean("turbo", false)
-        set(value) { prefs.edit().putBoolean("turbo", value).apply() }
+    var localModel: ModelStore
+        get() {
+            val file = prefs.getString("localModel", null)
+            return ModelStore.localModels.keys.find { it.fileName == file } ?: ModelStore.small
+        }
+        set(value) { prefs.edit().putString("localModel", value.fileName).apply() }
     fun options(nextEnglish: Boolean?): SpeechOptions {
         val translated = translation && translatable && (nextEnglish ?: true)
         // A translated dictation is English the model wrote: nothing learned applies to it, and it hints nothing.
@@ -315,7 +318,7 @@ internal class SpeechPreferences(private val context: Context) {
         // as iOS's spellings do; their other words are recognition hints alone.
         val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
         return SpeechOptions(style, spoken, clean, translated, lowercase, endWithPeriod, formatLists, spokenPunctuation,
-            vocabulary, fastEnglish && !turbo, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
+            vocabulary, fastEnglish && localModel == ModelStore.small, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
             if (customVocabulary) wordReplacements else emptyList(), candidates)
     }
 }

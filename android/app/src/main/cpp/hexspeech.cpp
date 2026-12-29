@@ -77,7 +77,7 @@ Java_ly_anoma_hex_speech_Whisper_load(JNIEnv *env, jobject, jobject assets, jstr
             ctx = whisper_init_from_buffer_with_params(data, AAsset_getLength(model.get()), options);
         }
 #ifndef NDEBUG
-        __android_log_print(ANDROID_LOG_DEBUG, "HexSpeech", "%s model %s", file ? "small" : "tiny", ctx ? "loaded" : "failed");
+        __android_log_print(ANDROID_LOG_DEBUG, "HexSpeech", "%s model %s", file ? "downloaded" : "tiny", ctx ? "loaded" : "failed");
 #endif
         return reinterpret_cast<jlong>(ctx);
     } catch (...) {
@@ -510,7 +510,7 @@ Java_ly_anoma_hex_speech_Whisper_decode(JNIEnv *env, jobject, jlong handle, jboo
     // Diagnostics identify the engine and task only; no audio or recognized text is logged.
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
     __android_log_print(ANDROID_LOG_DEBUG, "HexSpeech", "%s %s %s in %lld ms, %d samples, %d threads, window %d, max %d tokens%s",
-                        small ? "small" : "tiny", translate ? "translate" : "transcribe",
+                        small ? "small" : "full window", translate ? "translate" : "transcribe",
                         status == 0 ? "complete" : abandoned.load() == job ? "abandoned" : "failed", static_cast<long long>(ms),
                         count, params.n_threads, params.audio_ctx, params.max_tokens, why != 0 ? ", again without the prompt" : "");
 #endif

@@ -39,6 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ly.anoma.hex.diagnostics.DiagnosticsPage
 import ly.anoma.hex.feedback.Feedback
 import ly.anoma.hex.feedback.FeedbackForm
@@ -433,40 +436,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
                         }
                         Card {
-                            val action = modelAction(model)
-                            Entry("Whisper Small · 190 MB", modelStatus(model), action?.let { stringResource(it) } ?: "",
-                                if (action != null) download else null)
-                            Rule()
-                            val turbo = ModelStore.turbo.state.collectAsState().value
-                            val selected = remember(revision) { speech.turbo }
-                            val title = "Whisper Turbo · ${ModelStore.turbo.megabytes} MB"
-                            if (turbo == ModelStore.State.Ready) {
-                                Toggle(title, "Use for local speech instead of Small and Faster English. More accurate on synthetic speech, slower to process.", selected, noteLines = 5) {
-                                    speech.turbo = it
-                                }
-                                Entry("Remove Turbo", action = {
-                                    speech.turbo = false
-                                    ModelStore.turbo.delete(context)
-                                })
-                            } else {
-                                val note = when (turbo) {
-                                    is ModelStore.State.Loading -> "Downloading ${turbo.percent}%"
-                                    is ModelStore.State.Retry -> stringResource(fastEnglishProblem(turbo.problem))
-                                    ModelStore.State.WaitingForWifi -> "Waiting for Wi-Fi"
-                                    else -> "Fewer errors on synthetic speech. Slower than Small."
-                                }
-                                val downloadTurbo = modelAction(turbo)
-                                Entry(title, note, downloadTurbo?.let { stringResource(it) } ?: "",
-                                    if (downloadTurbo == null) null else ({
-                                        if (turbo == ModelStore.State.WaitingForWifi) ModelStore.turbo.useMobileData(context)
-                                        else ModelStore.turbo.download(context)
-                                    }), titleLines = 2, noteLines = 4)
-                            }
+                            val selected = remember(revision) { speech.localModel }
+                            LocalModels(selected, download) { speech.localModel = it }
                             // Not while Automatic chooses among several languages: those dictations all use today's model.
                             // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
                             // true now: waiting for Wi-Fi, downloading, stopped, or in use.
                             val size = ModelStore.english.megabytes
-                            val line = if (selected || !fastEnglish || listening) null else if (chosenForPhone) when (english) {
+                            val line = if (selected != ModelStore.small || !fastEnglish || listening) null else if (chosenForPhone) when (english) {
                                 ModelStore.State.Ready -> stringResource(R.string.fast_english_chosen)
                                 ModelStore.State.WaitingForWifi -> stringResource(R.string.fast_english_chosen_waiting, size)
                                 is ModelStore.State.Loading -> stringResource(R.string.fast_english_chosen_loading, size, english.percent)
@@ -1047,5 +1023,55 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
             cursorBrush = SolidColor(ink), decorationBox = { field ->
                 Box { if (practice.isEmpty()) Label(stringResource(R.string.settings_test_keyboard), muted = true); field() }
             })
+    }
+}
+
+@Composable private fun LocalModels(selected: ModelStore, downloadSmall: () -> Unit, select: (ModelStore) -> Unit) {
+    val app = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val running by LocalSample.running.collectAsState()
+    Entry("On this phone", "Larger models made fewer mistakes on synthetic speech. Try the same ten seconds of English on each. No microphone or server is used.", noteLines = 6)
+    for ((store, name) in ModelStore.localModels) {
+        Rule()
+        val state by store.state.collectAsState()
+        val title = "Whisper $name · ${store.megabytes} MB"
+        if (state == ModelStore.State.Ready) {
+            val active = selected == store
+            Entry(title, if (active) "Selected for local dictation" else null,
+                if (active) "✓" else "Use", { select(store) }, titleLines = 2)
+            var result by rememberSaveable(store.fileName) { mutableStateOf<String?>(null) }
+            Entry(if (running == store) "Timing $name…" else "Time $name", result ?: "Excludes model loading.",
+                "", if (running != null) null else ({
+                    scope.launch {
+                        result = withContext(Dispatchers.Default) {
+                            LocalSample.run(app, store)?.let {
+                                "%.1f seconds for 10 seconds of speech".format(it.wallMs / 1000.0)
+                            } ?: "Couldn’t time this model. Check available memory and try again."
+                        }
+                    }
+                }), titleLines = 2, noteLines = 4)
+            if (store != ModelStore.small) Entry("Remove $name", action = if (running == store) null else ({
+                if (active) select(ModelStore.small)
+                store.delete(app)
+            }))
+        } else {
+            val action = modelAction(state)
+            val note = when (val progress = state) {
+                is ModelStore.State.Loading -> "Downloading ${progress.percent}%"
+                is ModelStore.State.Retry -> stringResource(fastEnglishProblem(progress.problem))
+                ModelStore.State.WaitingForWifi -> "Waiting for Wi-Fi"
+                else -> null
+            }
+            Entry(title, note,
+                action?.let { stringResource(it) } ?: "", if (action == null) null else ({
+                    when {
+                        store == ModelStore.small -> downloadSmall()
+                        state == ModelStore.State.WaitingForWifi -> store.useMobileData(app)
+                        else -> store.download(app)
+                    }
+                }), titleLines = 2, noteLines = 4)
+            if (store != ModelStore.small && (state is ModelStore.State.Loading || state == ModelStore.State.WaitingForWifi))
+                Entry("Cancel download", action = { store.delete(app) })
+        }
     }
 }

@@ -115,8 +115,7 @@ class MainActivity : ComponentActivity() {
         for (name in listOf(Settings.Secure.DEFAULT_INPUT_METHOD, Settings.Secure.ENABLED_INPUT_METHODS))
             contentResolver.registerContentObserver(Settings.Secure.getUriFor(name), false, changed)
         refresh()
-        ModelStore.small.refresh(this)
-        ModelStore.turbo.refresh(this)
+        ModelStore.localModels.keys.forEach { it.refresh(this) }
         ModelStore.english.refresh(this)
         setContent {
             HexTheme {

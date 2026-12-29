@@ -158,9 +158,8 @@ android {
     }
     sourceSets["debug"].java.srcDir("src/play/java")
     sourceSets["release"].java.srcDir("src/play/java")
-    // Labs › Diagnostics' speed-test clip ships only where the page does.
-    sourceSets["debug"].assets.srcDir("src/diagnostics/assets")
-    sourceSets["preview"].assets.srcDir("src/diagnostics/assets")
+    // Dictation times ten seconds of this same bundled recording in every build.
+    sourceSets["main"].assets.srcDir("src/diagnostics/assets")
     packaging.resources.excludes += "DebugProbesKt.bin"
     buildFeatures { compose = true; buildConfig = true }
     // TypingModel.asset maps each typing file through openFd, which fails on a compressed asset (TypingAssetsTest).

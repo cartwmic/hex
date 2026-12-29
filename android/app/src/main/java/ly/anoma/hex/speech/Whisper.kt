@@ -203,7 +203,7 @@ internal object SpeechModel {
         if (bytes == null && model != null && abandoned != job) {
             unload()
             model.delete(app)
-            if (model == ModelStore.turbo) SpeechPreferences(app).turbo = false
+            if (model != ModelStore.small) SpeechPreferences(app).localModel = ModelStore.small
             val fallback = load(app)
             if (handle != 0L) { whisperRan = true; bytes = Whisper.decode(handle, fallback == ModelStore.small, pcm, count, threads, language, translate, prompt, job) }
         }
@@ -216,9 +216,10 @@ internal object SpeechModel {
      * every graph, ggml's default). Each run makes its own pool on the calling thread (the test's), so its workers take
      * that thread's name, which is how the core sampler finds them, and frees it afterwards: no worker the test made,
      * pinned or not, outlives the run, and dictation makes its own pool again on its own thread when it next starts. */
-    @Synchronized fun measure(app: Context, pcm: ShortArray, threads: Int, pool: Int, mask: Long, job: Long): Measured? {
-        val model = load(app)
-        if (handle == 0L) return null
+    @Synchronized fun measure(app: Context, pcm: ShortArray, threads: Int, pool: Int, mask: Long, job: Long,
+                              requested: ModelStore? = null): Measured? {
+        val model = load(app, requested)
+        if (handle == 0L || (requested != null && model != requested)) { keep(); return null }
         try {
             Whisper.threadPool(handle, 0, 0)
             if (pool > 0 && !Whisper.threadPool(handle, pool, mask)) return null
@@ -262,22 +263,24 @@ internal object SpeechModel {
 
     @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish() }
 
-    /** Turbo needs the full encoder window. Only Small uses the shorter window. */
-    private fun load(app: Context): ModelStore? {
+    /** Only Small accepts the short encoder window. A timing run never changes the user's choice
+     * or reports a fallback as the requested model. */
+    private fun load(app: Context, requested: ModelStore? = null): ModelStore? {
         val preferences = SpeechPreferences(app)
-        val model = if (preferences.turbo) ModelStore.turbo else ModelStore.small
+        val model = requested ?: preferences.localModel
         val installed = model.installed(app)?.absolutePath
         if (handle != 0L && installed != null && loaded == installed) return model
-        if (handle != 0L && loaded == "" && installed == null && !preferences.turbo) return null
+        if (handle != 0L && loaded == "" && installed == null && model == ModelStore.small) return null
         unload(); freeEnglish()
-        val path = model.verified(app)?.absolutePath
-        if (path != null) {
-            if (open(app, path)) return model
-            model.delete(app)
+        if (model != ModelStore.small && shortOfMemory(app)) {
+            return if (requested != null) null else load(app, ModelStore.small)
         }
-        if (model == ModelStore.turbo) {
-            preferences.turbo = false
-            return load(app)
+        val path = model.verified(app)?.absolutePath
+        if (path != null && open(app, path)) return model
+        if (model != ModelStore.small) {
+            if (requested != null) return null
+            if (path == null && preferences.localModel == model) preferences.localModel = ModelStore.small
+            return load(app, ModelStore.small)
         }
         open(app, null)
         return null
@@ -368,4 +371,27 @@ internal object Whisper {
     external fun usableCores(fast: Long, threads: Int): Long
     /** The cores model [handle]'s pool is kept on: -1 for no pool, 0 for any core. */
     external fun poolCores(handle: Long): Long
+}
+
+/** Time a fixed recording even when keyboard dictation uses a server. */
+internal object LocalSample {
+    private val current = kotlinx.coroutines.flow.MutableStateFlow<ModelStore?>(null)
+    val running: kotlinx.coroutines.flow.StateFlow<ModelStore?> = current
+
+    fun run(app: Context, store: ModelStore): SpeechModel.Measured? {
+        if (!current.compareAndSet(null, store)) return null
+        try {
+            val clip = app.assets.open("speed-test.wav").use { it.readBytes() }
+            val samples = ly.anoma.hex.diagnostics.wavSamples(clip) ?: return null
+            if (samples.size < 160_000) return null
+            return SpeechModel.measure(app, samples.copyOf(160_000), SpeechModel.threads, SpeechModel.threads,
+                SpeechModel.poolMask, Long.MIN_VALUE, store)?.takeIf { it.text.isNotBlank() }
+        } catch (_: Exception) {
+            return null
+        } catch (_: UnsatisfiedLinkError) {
+            return null
+        } finally {
+            current.value = null
+        }
+    }
 }

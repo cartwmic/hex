@@ -228,7 +228,7 @@ jobs:
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n fold -k "$image"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx fold
           adb start-server
-          "$ANDROID_HOME/emulator/emulator" @fold -no-window -no-audio -no-boot-anim -gpu swiftshader > emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" @fold -memory 6144 -partition-size 8192 -no-window -no-audio -no-boot-anim -gpu swiftshader > emulator.log 2>&1 &
           emulator=$!
           until adb get-state 2>/dev/null | grep -q device; do
             kill -0 "$emulator" || { cat emulator.log; exit 1; }
@@ -239,3 +239,24 @@ jobs:
           adb shell wm dismiss-keyguard
       - working-directory: android
         run: ./gradlew :app:connectedDebugAndroidTest
+      - name: Time installed models with the same Android sample
+        working-directory: android
+        run: |
+          set -eo pipefail
+          app=ly.anoma.hex.fold
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell run-as "$app" mkdir -p no_backup
+          base=https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1
+          sample() {
+            echo "Checking $1"
+            curl -fsSL --retry 2 "$base/ggml-$2.bin" -o model.bin
+            echo "$3  model.bin" | sha256sum -c -
+            file="no_backup/whisper-${1,,}-$3.bin"
+            adb shell -T "run-as $app sh -c 'cat > $file'" < model.bin
+            adb shell am instrument -w -e sampleModel "$1" -e class ly.anoma.hex.speech.LocalSampleTest "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee sample.log
+            grep -F 'OK (1 test)' sample.log
+            adb shell run-as "$app" rm "$file"
+          }
+          sample Small small-q5_1 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
+          sample Turbo large-v3-turbo-q5_0 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
