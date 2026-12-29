@@ -34,7 +34,7 @@ jobs:
           export CONTEXT_REPLAY=$(find android/app/build/test-results -name 'TEST-*SentenceBaselineTest.xml' -print -quit)
           test -n "$CONTEXT_REPLAY"
           python3 android/benchmark/typing/quality-gate.py | tee results.tsv
-          test "$(wc -l < results.tsv)" -eq 65
+          test "$(wc -l < results.tsv)" -eq "$(wc -l < android/benchmark/typing/context-pairs.tsv)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: context

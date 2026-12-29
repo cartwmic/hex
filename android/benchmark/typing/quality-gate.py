@@ -337,7 +337,7 @@ def context_trial(report):
         return scores, (time.perf_counter_ns()-start)/1e6, (time.thread_time_ns()-cpu)/1e6
 
     rows = ElementTree.parse(report).findtext("system-out").splitlines()
-    print("group", "typed", "expected", "base", "trial", "first_offer", "worker_ms", "cpu_ms", sep="\t")
+    print("group", "typed", "expected", "base", "trial", "first_offer", "worker_ms", "cpu_ms", "base_offer", "turnaround_ms", "offered", sep="\t")
     with ThreadPoolExecutor(max_workers=1) as worker:
         for line in rows:
             if not line.startswith("sentence\t"):
@@ -345,16 +345,23 @@ def context_trial(report):
             _, group, before, typed, expected, result, _, _, offers = line.split("\t")
             baseline = result[len(before)+1:]
             trial = baseline
-            candidates = list(dict.fromkeys(w.lower() for w in offers.split("|") if w.lower() in vocab and w.lower() != typed))
-            wall = cpu = 0
-            first = ""
-            # Evaluate only contested fixes. A word kept by the keyboard stays unchanged.
-            if len(candidates) > 1 and baseline in candidates:
+            choices = list(dict.fromkeys(w.lower() for w in offers.split("|") if w and w.lower() != typed))
+            candidates = [word for word in choices if word in vocab]
+            wall = cpu = elapsed = 0
+            original = choices[0] if choices else ""
+            first = original
+            # Never change a kept word. Measure whether ranking the competing suggestions
+            # improves the first choice separately from the decision on space.
+            if len(candidates) > 1 and original in candidates:
+                start = time.perf_counter_ns()
                 scores, wall, cpu = worker.submit(rank, before, candidates).result()
+                elapsed = (time.perf_counter_ns()-start)/1e6
                 first = scores[0][1]
-                # Reuse the keyboard's existing two-nat margin between competing readings.
-                trial = first if scores[0][0] - scores[1][0] >= 2 else typed
-            print(group, typed, expected, baseline, trial, first, round(wall, 3), round(cpu, 3), sep="\t")
+                if baseline in candidates:
+                    # Reuse the keyboard's two-nat margin between competing readings.
+                    trial = first if scores[0][0] - scores[1][0] >= 2 else typed
+            print(group, typed, expected, baseline, trial, first, round(wall, 3), round(cpu, 3),
+                  original, round(elapsed, 3), expected in choices, sep="\t")
 
 
 def main():

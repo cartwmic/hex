@@ -1,0 +1,493 @@
+group	before	typed	expected
+context	After dinner the pianist sat down to	pla	play
+context	The architect drew a detailed	pla	plan
+context	She sliced the apple into small	pices	pieces
+context	The seamstress checked the fabric	pices	prices
+context	The plumber fixed a steady	lea	leak
+context	On the tree we saw a yellow	lea	leaf
+context	Our dog likes to chase a	stck	stick
+context	The shelves were empty so they ordered more	stck	stock
+context	She caught the ball in her	and	hand
+context	A guitar and drums made up the	and	band
+context	The new baby slept through the	ight	night
+context	The referee broke up a	ight	fight
+context	The hikers pitched their	ent	tent
+context	The landlord raised the	ent	rent
+context	At noon the bell began to	ing	ring
+context	Our parrot hurt its	ing	wing
+context	The farmer had a	arn	barn
+context	She rolled up a ball of	arn	yarn
+context	The taxi driver counted the	are	fare
+context	The patient needed urgent	are	care
+context	The photographer adjusted the	ens	lens
+context	The waiter found two missing	ens	pens
+context	At the station I bought a	icket	ticket
+context	At the match the bowler hit the	icket	wicket
+context	The metal was shaped in a	old	mold
+context	To protect the laundry we kept it out of the	old	cold
+context	The money was hidden in a	sae	safe
+context	We took the wounded dog home to	sae	save
+context	The eggs were still in their	sell	shell
+context	The oil gave off a terrible	sell	smell
+context	The old train runs on a	rack	track
+context	We climbed up to examine the	rack	crack
+context	The bird built a	est	nest
+context	They chose the singer they liked	est	best
+context	We measured the width of the	oad	road
+context	The tractor pulled a heavy	oad	load
+context	The kitchen sink was made of	rass	brass
+context	The field was covered in green	rass	grass
+context	After three guesses I knew the	ame	name
+context	Each player learned the rules of the	ame	game
+context	The fishermen came home with a fine	atch	catch
+context	The jeweler replaced the battery in my	atch	watch
+context	The detective followed a	lue	clue
+context	We painted the sky bright	lue	blue
+context	The car took a sharp	urn	turn
+context	I touched the stove and got a	urn	burn
+context	She is learning to read and	wite	write
+context	I washed the shirt until it was	wite	white
+context	The cook added a pinch of	alt	salt
+context	When the train stopped we came to a	alt	halt
+context	The cat climbed up the	ree	tree
+context	The judge ruled that he could go	ree	free
+context	The rain started to	all	fall
+context	She stood up straight and	all	tall
+context	The children lined up at the	ate	gate
+context	The train arrived an hour	ate	late
+context	The plumber checked the old	ipe	pipe
+context	The bananas were finally	ipe	ripe
+context	We ordered soup and a side of	ries	fries
+context	She held her breath to stop the	ries	cries
+context	The coach told us to run	ast	fast
+context	The boat lost its	ast	mast
+context	The race started with a	ang	bang
+context	The choir stood and	ang	sang
+context	The farmer planted his	rop	crop
+context	The last bit of water fell in a	rop	drop
+context	The suspect left the store by the	ear	rear
+context	She dried her eye after shedding a	ear	tear
+context	The players stood in a long	ine	line
+context	We paid the parking	ine	fine
+context	The sofa was too wide to fit through the	oor	door
+context	The hotel staff helped a family that was	oor	poor
+context	He leaned over the edge of the	ool	pool
+context	The carpenter reached for a	ool	tool
+context	Their team wore a red	sirt	shirt
+context	The tailor measured the length of the	sirt	skirt
+context	The shop sold every last	loa	loaf
+context	My brother was happy to receive a	loa	loan
+context	The nurse removed the bandage to check the	ound	wound
+context	The barking dog made a loud	ound	sound
+context	The new gardener planted a	ose	rose
+context	She wiped the tip of her	ose	nose
+context	The warm milk helped the kitten	seep	sleep
+context	The hill was too	seep	steep
+context	The farmer keeps cows for	ilk	milk
+context	The dress was made from	ilk	silk
+context	The fox was hiding under a	ush	bush
+context	The broken cart needed a	ush	push
+context	I paid for the luggage by	eight	weight
+context	The judge measured the	eight	height
+context	She bought a new winter	oat	coat
+context	We fed the hungry	oat	goat
+context	The teacher asked for a show of	ands	hands
+context	The musicians formed two new	ands	bands
+context	I turned the key to open the	ock	lock
+context	We tied the boat to the	ock	dock
+context	The mayor gave a speech in the	ark	park
+context	The room went completely	ark	dark
+context	We ate lunch at the	each	beach
+context	The mechanic stretched as far as he could	each	reach
+context	Our picnic was interrupted by	ain	rain
+context	The injury caused a lot of	ain	pain
+context	The painter stood on a	adder	ladder
+context	The broken window made him even	adder	madder
+context	He took his coffee without any	ream	cream
+context	She woke up from a strange	ream	dream
+context	I plugged the charger into the black	able	cable
+context	She told the children a short	able	fable
+context	With no wind the lake was	alm	calm
+context	The trees along the beach included a tall	alm	palm
+context	To wash the dishes I filled a	bol	bowl
+context	I waited for the water to	bol	boil
+context	The sun rose at the break of	awn	dawn
+context	The mower cut the grass on the	awn	lawn
+context	I went to the pharmacy to buy some	ills	pills
+context	I paid the last of my electricity	ills	bills
+context	The ocean was too rough to	ail	sail
+context	The prisoner returned to his	ail	jail
+context	They measured the size of the	oom	room
+context	A loud explosion made a	oom	boom
+context	The tailor added a patch to the torn	eans	jeans
+context	She opened a tin of green	eans	beans
+context	The boat sailed on a quiet	ake	lake
+context	We prepared a birthday	ake	cake
+context	The fire made the room feel	arm	warm
+context	The road leads to the family	arm	farm
+context	She cut her hand on a shard of	gass	glass
+context	The children walked across the wet	gass	grass
+context	The library was full of	ooks	books
+context	The fisherman bought a pack of	ooks	hooks
+context	The ship sailed through a	stor	storm
+context	The author published her first	stor	story
+context	The children sat on the	floo	floor
+context	Water poured in during the	floo	flood
+context	The cook brought us a bowl of	sop	soup
+context	She washed her hands with	sop	soap
+context	The bird likes to peck at a	eed	seed
+context	The doctor told us what we	eed	need
+context	The gardener planted a tall	edge	hedge
+context	The climber stepped onto a narrow	edge	ledge
+context	The river flowed beneath the	ridge	bridge
+context	I put the leftovers back in the	ridge	fridge
+context	The new puppy was	smll	small
+context	The garbage gave off a strange	smll	smell
+context	To find the time I checked the	lock	clock
+context	The movers carried a heavy	lock	block
+context	The driver stopped to fill up with	uel	fuel
+context	The two rival knights agreed to a	uel	duel
+context	The runner picked up the	ace	pace
+context	A smile spread across her	ace	face
+context	The engine was damaged by	eat	heat
+context	I took the last available	eat	seat
+context	She opened the can of sweet	orn	corn
+context	I heard the driver honk the	orn	horn
+context	She held the envelope over a	fame	flame
+context	The children put the drawing in a	fame	frame
+context	The sailor tied the boat with a	ope	rope
+context	The situation gave them renewed	ope	hope
+context	A flock of birds flew over the	own	town
+context	She wore a long evening	own	gown
+context	The baker kneaded the bread	ough	dough
+context	The mountain trail was rocky and	ough	rough
+context	The driver missed the exit and got	ost	lost
+context	The cashier told me what it would	ost	cost
+context	A falling tree damaged our	oof	roof
+context	The horse injured its front	oof	hoof
+context	They drove along the	oast	coast
+context	I spread butter on my	oast	toast
+context	I wanted to see the final	sore	score
+context	We stocked up at the grocery	sore	store
+context	The artist chose a deep shade of	ink	pink
+context	He washed the pan in the	ink	sink
+context	The toddler was learning to	alk	walk
+context	She stayed after the show to	alk	talk
+context	The farmer grew a field of	heat	wheat
+context	The police were trying to catch a	heat	cheat
+context	The dog dug a deep	ole	hole
+context	The fishing rod broke at the tip of the	ole	pole
+context	The shirt was two sizes too	arge	large
+context	The boat carried a heavy cargo on a	arge	barge
+context	Her shoes were wet from the	sow	snow
+context	The river current began to	sow	slow
+context	We ate a bowl of	ice	rice
+context	The children played a game with	ice	dice
+context	The cat chased a little	ouse	mouse
+context	We moved into a bigger	ouse	house
+context	The window was open	ide	wide
+context	They went out for a bike	ide	ride
+context	They hung their coats on a	ook	hook
+context	He returned the library	ook	book
+context	They chose him to lead the	eam	team
+context	She ironed the fabric along the	eam	seam
+context	The child wore a paper	rown	crown
+context	She looked unhappy and gave a	rown	frown
+context	The child had a loose	ooth	tooth
+context	They set up a voting	ooth	booth
+context	The new house has a front	orch	porch
+context	The crowd carried a burning	orch	torch
+context	She wore a dress with a long	rain	train
+context	The roof needed a new	rain	drain
+context	It was a steep climb to the	eak	peak
+context	The water came through a slow	eak	leak
+context	The child was amazed by the magic	rick	trick
+context	The builder lifted another	rick	brick
+context	I tied the parcel with a	sring	string
+context	We ate lunch in the warm	sring	spring
+context	The farmers grow enough	ood	food
+context	The floor was made from polished	ood	wood
+context	The air was filled with	ust	dust
+context	A bicycle left outside began to	ust	rust
+context	The boy opened a tin of	ish	fish
+context	She made a birthday	ish	wish
+context	The plane flew over the	ity	city
+context	She felt sorry for him and took	ity	pity
+context	I parked next to a red	trck	truck
+context	The magician performed a clever	trck	trick
+context	They cleared a path through the	oods	woods
+context	The farmer delivered the	oods	goods
+context	The scientist tested the	smple	sample
+context	The class solved a problem that was	smple	simple
+context	He closed his hand into a	ist	fist
+context	She made a shopping	ist	list
+context	The gate was locked with a	chai	chain
+context	The carpenter repaired the broken	chai	chair
+context	She ordered a bowl of	ste	stew
+context	The rose broke off at the	ste	stem
+context	The waiter put the food on a	tra	tray
+context	The mouse ran into a	tra	trap
+context	He wanted a glass of	mil	milk
+context	She ran a	mil	mile
+context	The teacher spoke to the	lass	class
+context	The water was served in a	lass	glass
+context	She wanted a lemon	art	tart
+context	He picked up a shopping	art	cart
+context	The long journey left us	ired	tired
+context	The boss said I was	ired	fired
+context	The new sofa was made of	eather	leather
+context	They canceled the trip because of bad	eather	weather
+context	He held the wheel and began to	stee	steer
+context	It was a long way up the hill and very	stee	steep
+context	I need a pair of clean	ocks	socks
+context	The waves crashed against the	ocks	rocks
+context	We sat next to a quiet	sream	stream
+context	The nightmare made her	sream	scream
+context	She put her head on the	illow	pillow
+context	The tree with drooping branches is a	illow	willow
+keep	After dinner the pianist sat down to	play	play
+keep	The architect drew a detailed	plan	plan
+keep	She sliced the apple into small	pieces	pieces
+keep	The seamstress checked the fabric	prices	prices
+keep	The plumber fixed a steady	leak	leak
+keep	On the tree we saw a yellow	leaf	leaf
+keep	Our dog likes to chase a	stick	stick
+keep	The shelves were empty so they ordered more	stock	stock
+keep	She caught the ball in her	hand	hand
+keep	A guitar and drums made up the	band	band
+keep	The new baby slept through the	night	night
+keep	The referee broke up a	fight	fight
+keep	The hikers pitched their	tent	tent
+keep	The landlord raised the	rent	rent
+keep	At noon the bell began to	ring	ring
+keep	Our parrot hurt its	wing	wing
+keep	The farmer had a	barn	barn
+keep	She rolled up a ball of	yarn	yarn
+keep	The taxi driver counted the	fare	fare
+keep	The patient needed urgent	care	care
+keep	The photographer adjusted the	lens	lens
+keep	The waiter found two missing	pens	pens
+keep	At the station I bought a	ticket	ticket
+keep	At the match the bowler hit the	wicket	wicket
+keep	The metal was shaped in a	mold	mold
+keep	To protect the laundry we kept it out of the	cold	cold
+keep	The money was hidden in a	safe	safe
+keep	We took the wounded dog home to	save	save
+keep	The eggs were still in their	shell	shell
+keep	The oil gave off a terrible	smell	smell
+keep	The old train runs on a	track	track
+keep	We climbed up to examine the	crack	crack
+keep	The bird built a	nest	nest
+keep	They chose the singer they liked	best	best
+keep	We measured the width of the	road	road
+keep	The tractor pulled a heavy	load	load
+keep	The kitchen sink was made of	brass	brass
+keep	The field was covered in green	grass	grass
+keep	After three guesses I knew the	name	name
+keep	Each player learned the rules of the	game	game
+keep	The fishermen came home with a fine	catch	catch
+keep	The jeweler replaced the battery in my	watch	watch
+keep	The detective followed a	clue	clue
+keep	We painted the sky bright	blue	blue
+keep	The car took a sharp	turn	turn
+keep	I touched the stove and got a	burn	burn
+keep	She is learning to read and	write	write
+keep	I washed the shirt until it was	white	white
+keep	The cook added a pinch of	salt	salt
+keep	When the train stopped we came to a	halt	halt
+keep	The cat climbed up the	tree	tree
+keep	The judge ruled that he could go	free	free
+keep	The rain started to	fall	fall
+keep	She stood up straight and	tall	tall
+keep	The children lined up at the	gate	gate
+keep	The train arrived an hour	late	late
+keep	The plumber checked the old	pipe	pipe
+keep	The bananas were finally	ripe	ripe
+keep	We ordered soup and a side of	fries	fries
+keep	She held her breath to stop the	cries	cries
+keep	The coach told us to run	fast	fast
+keep	The boat lost its	mast	mast
+keep	The race started with a	bang	bang
+keep	The choir stood and	sang	sang
+keep	The farmer planted his	crop	crop
+keep	The last bit of water fell in a	drop	drop
+keep	The suspect left the store by the	rear	rear
+keep	She dried her eye after shedding a	tear	tear
+keep	The players stood in a long	line	line
+keep	We paid the parking	fine	fine
+keep	The sofa was too wide to fit through the	door	door
+keep	The hotel staff helped a family that was	poor	poor
+keep	He leaned over the edge of the	pool	pool
+keep	The carpenter reached for a	tool	tool
+keep	Their team wore a red	shirt	shirt
+keep	The tailor measured the length of the	skirt	skirt
+keep	The shop sold every last	loaf	loaf
+keep	My brother was happy to receive a	loan	loan
+keep	The nurse removed the bandage to check the	wound	wound
+keep	The barking dog made a loud	sound	sound
+keep	The new gardener planted a	rose	rose
+keep	She wiped the tip of her	nose	nose
+keep	The warm milk helped the kitten	sleep	sleep
+keep	The hill was too	steep	steep
+keep	The farmer keeps cows for	milk	milk
+keep	The dress was made from	silk	silk
+keep	The fox was hiding under a	bush	bush
+keep	The broken cart needed a	push	push
+keep	I paid for the luggage by	weight	weight
+keep	The judge measured the	height	height
+keep	She bought a new winter	coat	coat
+keep	We fed the hungry	goat	goat
+keep	The teacher asked for a show of	hands	hands
+keep	The musicians formed two new	bands	bands
+keep	I turned the key to open the	lock	lock
+keep	We tied the boat to the	dock	dock
+keep	The mayor gave a speech in the	park	park
+keep	The room went completely	dark	dark
+keep	We ate lunch at the	beach	beach
+keep	The mechanic stretched as far as he could	reach	reach
+keep	Our picnic was interrupted by	rain	rain
+keep	The injury caused a lot of	pain	pain
+keep	The painter stood on a	ladder	ladder
+keep	The broken window made him even	madder	madder
+keep	He took his coffee without any	cream	cream
+keep	She woke up from a strange	dream	dream
+keep	I plugged the charger into the black	cable	cable
+keep	She told the children a short	fable	fable
+keep	With no wind the lake was	calm	calm
+keep	The trees along the beach included a tall	palm	palm
+keep	To wash the dishes I filled a	bowl	bowl
+keep	I waited for the water to	boil	boil
+keep	The sun rose at the break of	dawn	dawn
+keep	The mower cut the grass on the	lawn	lawn
+keep	I went to the pharmacy to buy some	pills	pills
+keep	I paid the last of my electricity	bills	bills
+keep	The ocean was too rough to	sail	sail
+keep	The prisoner returned to his	jail	jail
+keep	They measured the size of the	room	room
+keep	A loud explosion made a	boom	boom
+keep	The tailor added a patch to the torn	jeans	jeans
+keep	She opened a tin of green	beans	beans
+keep	The boat sailed on a quiet	lake	lake
+keep	We prepared a birthday	cake	cake
+keep	The fire made the room feel	warm	warm
+keep	The road leads to the family	farm	farm
+keep	She cut her hand on a shard of	glass	glass
+keep	The children walked across the wet	grass	grass
+keep	The library was full of	books	books
+keep	The fisherman bought a pack of	hooks	hooks
+keep	The ship sailed through a	storm	storm
+keep	The author published her first	story	story
+keep	The children sat on the	floor	floor
+keep	Water poured in during the	flood	flood
+keep	The cook brought us a bowl of	soup	soup
+keep	She washed her hands with	soap	soap
+keep	The bird likes to peck at a	seed	seed
+keep	The doctor told us what we	need	need
+keep	The gardener planted a tall	hedge	hedge
+keep	The climber stepped onto a narrow	ledge	ledge
+keep	The river flowed beneath the	bridge	bridge
+keep	I put the leftovers back in the	fridge	fridge
+keep	The new puppy was	small	small
+keep	The garbage gave off a strange	smell	smell
+keep	To find the time I checked the	clock	clock
+keep	The movers carried a heavy	block	block
+keep	The driver stopped to fill up with	fuel	fuel
+keep	The two rival knights agreed to a	duel	duel
+keep	The runner picked up the	pace	pace
+keep	A smile spread across her	face	face
+keep	The engine was damaged by	heat	heat
+keep	I took the last available	seat	seat
+keep	She opened the can of sweet	corn	corn
+keep	I heard the driver honk the	horn	horn
+keep	She held the envelope over a	flame	flame
+keep	The children put the drawing in a	frame	frame
+keep	The sailor tied the boat with a	rope	rope
+keep	The situation gave them renewed	hope	hope
+keep	A flock of birds flew over the	town	town
+keep	She wore a long evening	gown	gown
+keep	The baker kneaded the bread	dough	dough
+keep	The mountain trail was rocky and	rough	rough
+keep	The driver missed the exit and got	lost	lost
+keep	The cashier told me what it would	cost	cost
+keep	A falling tree damaged our	roof	roof
+keep	The horse injured its front	hoof	hoof
+keep	They drove along the	coast	coast
+keep	I spread butter on my	toast	toast
+keep	I wanted to see the final	score	score
+keep	We stocked up at the grocery	store	store
+keep	The artist chose a deep shade of	pink	pink
+keep	He washed the pan in the	sink	sink
+keep	The toddler was learning to	walk	walk
+keep	She stayed after the show to	talk	talk
+keep	The farmer grew a field of	wheat	wheat
+keep	The police were trying to catch a	cheat	cheat
+keep	The dog dug a deep	hole	hole
+keep	The fishing rod broke at the tip of the	pole	pole
+keep	The shirt was two sizes too	large	large
+keep	The boat carried a heavy cargo on a	barge	barge
+keep	Her shoes were wet from the	snow	snow
+keep	The river current began to	slow	slow
+keep	We ate a bowl of	rice	rice
+keep	The children played a game with	dice	dice
+keep	The cat chased a little	mouse	mouse
+keep	We moved into a bigger	house	house
+keep	The window was open	wide	wide
+keep	They went out for a bike	ride	ride
+keep	They hung their coats on a	hook	hook
+keep	He returned the library	book	book
+keep	They chose him to lead the	team	team
+keep	She ironed the fabric along the	seam	seam
+keep	The child wore a paper	crown	crown
+keep	She looked unhappy and gave a	frown	frown
+keep	The child had a loose	tooth	tooth
+keep	They set up a voting	booth	booth
+keep	The new house has a front	porch	porch
+keep	The crowd carried a burning	torch	torch
+keep	She wore a dress with a long	train	train
+keep	The roof needed a new	drain	drain
+keep	It was a steep climb to the	peak	peak
+keep	The water came through a slow	leak	leak
+keep	The child was amazed by the magic	trick	trick
+keep	The builder lifted another	brick	brick
+keep	I tied the parcel with a	string	string
+keep	We ate lunch in the warm	spring	spring
+keep	The farmers grow enough	food	food
+keep	The floor was made from polished	wood	wood
+keep	The air was filled with	dust	dust
+keep	A bicycle left outside began to	rust	rust
+keep	The boy opened a tin of	fish	fish
+keep	She made a birthday	wish	wish
+keep	The plane flew over the	city	city
+keep	She felt sorry for him and took	pity	pity
+keep	I parked next to a red	truck	truck
+keep	The magician performed a clever	trick	trick
+keep	They cleared a path through the	woods	woods
+keep	The farmer delivered the	goods	goods
+keep	The scientist tested the	sample	sample
+keep	The class solved a problem that was	simple	simple
+keep	He closed his hand into a	fist	fist
+keep	She made a shopping	list	list
+keep	The gate was locked with a	chain	chain
+keep	The carpenter repaired the broken	chair	chair
+keep	She ordered a bowl of	stew	stew
+keep	The rose broke off at the	stem	stem
+keep	The waiter put the food on a	tray	tray
+keep	The mouse ran into a	trap	trap
+keep	He wanted a glass of	milk	milk
+keep	She ran a	mile	mile
+keep	The teacher spoke to the	class	class
+keep	The water was served in a	glass	glass
+keep	She wanted a lemon	tart	tart
+keep	He picked up a shopping	cart	cart
+keep	The long journey left us	tired	tired
+keep	The boss said I was	fired	fired
+keep	The new sofa was made of	leather	leather
+keep	They canceled the trip because of bad	weather	weather
+keep	He held the wheel and began to	steer	steer
+keep	It was a long way up the hill and very	steep	steep
+keep	I need a pair of clean	socks	socks
+keep	The waves crashed against the	rocks	rocks
+keep	We sat next to a quiet	stream	stream
+keep	The nightmare made her	scream	scream
+keep	She put her head on the	pillow	pillow
+keep	The tree with drooping branches is a	willow	willow

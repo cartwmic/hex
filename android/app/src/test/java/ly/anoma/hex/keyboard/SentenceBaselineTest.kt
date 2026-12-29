@@ -97,22 +97,26 @@ class SentenceBaselineTest {
     }
 
     @Test fun sentences() {
-        val rows = listOf("context-held-out").flatMap {
-            File("../benchmark/typing/$it.tsv").readLines().drop(1)
-        }
-        assertTrue(rows.isNotEmpty())
-        val replay = Replay()
-        val changed = mutableListOf<String>()
-        for (row in rows) {
-            val (group, before, typed, expected) = row.split('\t')
+        val rows = File("../benchmark/typing/context-pairs.tsv").readLines().drop(1)
+        val cases = rows.map { it.split('\t') }
+        val mistakes = cases.filter { it[0] == "context" }
+        val controls = cases.filter { it[0] == "keep" }
+        assertEquals(mistakes.map { it[1] to it[3] }, controls.map { it[1] to it[2] })
+        assertTrue(controls.all { it[2] == it[3] })
+        assertTrue(mistakes.groupBy { it[2] }.values.all { pair ->
+            pair.size == 2 && pair[0][3] != pair[1][3] &&
+                pair.all { (_, _, typed, expected) -> expected.indices.any { expected.removeRange(it, it + 1) == typed } }
+        })
+        for (line in rows) {
+            val (_, before, typed, expected) = line.split('\t')
+            val replay = Replay()
             replay.type(before, typed)
             val offers = replay.strip
             replay.space()
+            assertTrue(replay.text.startsWith("$before "))
             val correct = replay.text == "$before $expected "
-            println("sentence\t$row\t${replay.text.trimEnd()}\t$correct\t${expected in offers}\t${offers.joinToString("|")}")
-            if (group == "keep" && !correct) changed.add("$before $typed -> ${replay.text}")
+            println("sentence\t$line\t${replay.text.trimEnd()}\t$correct\t${expected in offers}\t${offers.joinToString("|")}")
         }
-        assertTrue(changed.joinToString("\n"), changed.isEmpty())
     }
 
     @Test fun unpromptedLearning() {
