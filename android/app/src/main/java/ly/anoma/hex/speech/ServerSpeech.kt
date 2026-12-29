@@ -10,6 +10,14 @@ import ly.anoma.hex.ServerDestination
 import ly.anoma.hex.ServerSettingsStore
 import org.json.JSONObject
 
+internal fun transcriptionUrl(url: String): String {
+    val base = url.trimEnd('/')
+    return when (val path = java.net.URI(base).rawPath) {
+        "" -> "$base/v1/audio/transcriptions"
+        else -> if (path.endsWith("/v1")) "$base/audio/transcriptions" else url
+    }
+}
+
 internal object SpeechUpload {
     fun header(samples: Int): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
         put("RIFF".toByteArray())
@@ -48,8 +56,16 @@ internal class ServerSpeech(private val context: Context) {
         sending?.takeIf { it.first == job }?.second?.disconnect()
     }
 
+    fun test(destination: ServerDestination): String {
+        val samples = context.assets.open("speed-test.wav").use { ly.anoma.hex.diagnostics.wavSamples(it.readBytes()) }
+            ?: return "Couldn’t open the built-in sample."
+        val heard = decode(destination, samples, minOf(samples.size, 48000), 0L) { false }
+        return heard.note ?: if (heard.text.isNullOrBlank()) "The server returned no speech. Check the model."
+            else "Test succeeded. The server transcribed the sample."
+    }
+
     fun decode(destination: ServerDestination, pcm: ShortArray, count: Int, job: Long, cancelled: () -> Boolean): Heard {
-        val connection = URL(destination.url).openConnection() as HttpsURLConnection
+        val connection = URL(transcriptionUrl(destination.url)).openConnection() as HttpsURLConnection
         sending = job to connection
         try {
             val boundary = UUID.randomUUID().toString()
@@ -67,9 +83,24 @@ internal class ServerSpeech(private val context: Context) {
             }
             if (cancelled()) return Heard(null)
             connection.outputStream.use { it.write(body) }
-            if (connection.responseCode !in 200..299) return Heard(null)
+            val status = connection.responseCode
+            if (status !in 200..299) return Heard(null, when (status) {
+                401, 403 -> "Server denied access ($status). Check the key."
+                404, 405, in 300..399 -> "Check the server address ($status)."
+                400, 422 -> "Server rejected the request ($status). Check the model."
+                else -> "Speech server error ($status)."
+            })
             val result = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-            return Heard(result.get("text") as? String)
+            val text = result.opt("text") as? String ?: return Heard(null, "Server reply has no text field.")
+            return Heard(text)
+        } catch (_: org.json.JSONException) {
+            return Heard(null, "Server reply was not valid JSON.")
+        } catch (_: javax.net.ssl.SSLException) {
+            return Heard(null, "Secure connection failed. Check the certificate.")
+        } catch (_: java.net.SocketTimeoutException) {
+            return Heard(null, "Speech server timed out.")
+        } catch (_: java.io.IOException) {
+            return Heard(null, "Can’t reach server. Check network and address.")
         } finally {
             sending = null
             connection.disconnect()

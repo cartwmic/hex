@@ -153,6 +153,8 @@ internal object ServerSettingsStore {
     var model by remember(saved) { mutableStateOf(saved.destination.model) }
     var key by remember(saved) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var testing by remember(saved) { mutableStateOf(false) }
+    var testResult by remember(saved) { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     val valid = validServerUrl(url.trim())
     val changed = saved.hasKey && !saved.matches(url.trim(), model.trim())
@@ -172,8 +174,21 @@ internal object ServerSettingsStore {
                 weight = FontWeight.Medium, lines = Int.MAX_VALUE)
             Label(stringResource(R.string.server_disclosure), size = 13, muted = true, lines = Int.MAX_VALUE)
             if (saved.enabled) {
-                Label(saved.destination.url, lines = Int.MAX_VALUE)
+                Label(ly.anoma.hex.speech.transcriptionUrl(saved.destination.url), lines = Int.MAX_VALUE)
                 Label(saved.destination.model, lines = Int.MAX_VALUE)
+                Label("Test sends three seconds of built-in speech. It doesn’t use the microphone.", size = 13, lines = Int.MAX_VALUE)
+                Button(enabled = !busy && !testing, onClick = {
+                    testing = true
+                    testResult = "Testing…"
+                    scope.launch {
+                        testResult = withContext(Dispatchers.IO) {
+                            try { ly.anoma.hex.speech.ServerSpeech(context).test(saved.destination) }
+                            catch (_: Exception) { "Check the saved server settings and key." }
+                        }
+                        testing = false
+                    }
+                }) { Text("Test server") }
+                testResult?.let { Label(it, size = 13, lines = Int.MAX_VALUE) }
                 Button(onClick = { update { store.disable(context) } }, enabled = !busy) {
                     Text(stringResource(R.string.server_disable))
                 }

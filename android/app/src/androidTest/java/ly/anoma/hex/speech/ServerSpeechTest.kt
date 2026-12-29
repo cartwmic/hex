@@ -24,7 +24,7 @@ class ServerSpeechTest {
         MockWebServer().use { server ->
             server.useHttps(serverTls.sslSocketFactory(), false)
             server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
-            val url = "https://localhost:${server.port}/v1/audio/transcriptions"
+            val url = "https://localhost:${server.port}/v1/"
             val key = UUID.randomUUID().toString()
             try {
                 HttpsURLConnection.setDefaultSSLSocketFactory(clientTls.sslSocketFactory())
@@ -47,13 +47,19 @@ class ServerSpeechTest {
                 server.enqueue(MockResponse().setResponseCode(307).setHeader("Location", "$url/other"))
                 assertNull(send(false))
                 assertEquals(2, server.requestCount)
+                server.enqueue(MockResponse().setResponseCode(404))
+                assertTrue(speech.test(destination).contains("404"))
+                server.enqueue(MockResponse().setBody("{}"))
+                assertTrue(speech.test(destination).contains("text"))
+                server.enqueue(MockResponse().setBody("""{"text":"sample"}"""))
+                assertEquals("Test succeeded. The server transcribed the sample.", speech.test(destination))
                 store.disable(context)
                 assertNull(store.active(context))
                 assertTrue(runCatching { send(false) }.isFailure)
                 store.enable(context, url, "example", "")
                 assertTrue(store.key(context, checkNotNull(store.active(context))) == key)
                 assertTrue(runCatching { send(false) }.isFailure)
-                assertEquals(2, server.requestCount)
+                assertEquals(5, server.requestCount)
             } finally {
                 HttpsURLConnection.setDefaultSSLSocketFactory(original)
                 store.erase(context)

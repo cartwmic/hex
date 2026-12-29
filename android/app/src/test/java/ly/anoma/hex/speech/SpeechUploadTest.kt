@@ -7,6 +7,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SpeechUploadTest {
+    @Test fun baseOrCompleteAddress() {
+        val root = "https://example.invalid"
+        val full = "$root/v1/audio/transcriptions"
+        for (url in listOf(root, "$root/", "$root/v1", "$root/v1/", full))
+            assertEquals(full, transcriptionUrl(url))
+        assertEquals("$root/api/v1/audio/transcriptions", transcriptionUrl("$root/api/v1/"))
+        assertEquals("$root/custom/", transcriptionUrl("$root/custom/"))
+    }
+
     @Test fun onlyTheRecordedSamplesGoIntoTheFile() {
         val bytes = SpeechUpload.body("boundary", "example", shortArrayOf(-1, 1234, 3000), 2)
         val text = bytes.toString(Charsets.ISO_8859_1)
