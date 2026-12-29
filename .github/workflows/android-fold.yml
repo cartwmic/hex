@@ -15,10 +15,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir new
-          gh api "repos/$GITHUB_REPOSITORY/releases/assets/964126213" -H "Accept: application/octet-stream" > new/HexFold.apk
-          echo "985fb7ed5f550e65903c81e56450869512783c9ed90a85cfa2811a0ca2db8041  new/HexFold.apk" | sha256sum -c -
-          gh release download fold-0.2.4-4 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
-          echo "a779e359ea48f3eb25e2112598c48e00698cb53415ea15abf581febd497cf82a  old/HexFold.apk" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/964614030" -H "Accept: application/octet-stream" > new/HexFold.apk
+          echo "c6f651e2ffa0cc35428929e45ae5613f1b8cc484de223194aba9583b72cee711  new/HexFold.apk" | sha256sum -c -
+          gh release download fold-0.2.4-5 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
+          echo "985fb7ed5f550e65903c81e56450869512783c9ed90a85cfa2811a0ca2db8041  old/HexFold.apk" | sha256sum -c -
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: signed-pair
@@ -140,9 +140,9 @@ jobs:
               assert "android.permission.RECORD_AUDIO: granted=true" in state
               assert check_output(["adb", "shell", "settings", "get", "secure", "default_input_method"], text=True).strip() == service
               print("Installed version", version, "with microphone permission and selected keyboard", flush=True)
-          check_install(10)
-          check_call(["adb", "install", "-r", "new/HexFold.apk"])
           check_install(11)
+          check_call(["adb", "install", "-r", "new/HexFold.apk"])
+          check_install(12)
           shell("am", "start", "-W", "-n", package + "/ly.anoma.hex.MainActivity")
           settings()
           assert device(text=width).wait()
