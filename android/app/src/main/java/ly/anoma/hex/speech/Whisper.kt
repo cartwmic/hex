@@ -35,7 +35,7 @@ internal interface Recognizer {
 internal const val LOW_MEMORY_NOTE = "Low on memory: used standard dictation."
 
 internal class LocalSpeech(private val app: Context) : Recognizer {
-    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, engineFor(options))
+    override fun prepare(options: SpeechOptions) = SpeechModel.prepare(app, engineFor(options), options.translate)
     override fun decode(pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Heard {
         val decoded = SpeechModel.decode(app, pcm, count, options, job)
         return Heard(decoded.text, if (decoded.lowMemory && lowMemoryNoteDue()) LOW_MEMORY_NOTE else null,
@@ -111,9 +111,9 @@ internal object SpeechModel {
     /** Models opened since the process started (today's or the faster one), so a caller can tell whether a load read one. */
     private var opened = 0L
 
-    @Synchronized fun prepare(app: Context, engine: Engine): Boolean {
+    @Synchronized fun prepare(app: Context, engine: Engine, translate: Boolean = false): Boolean {
         val before = opened
-        if (engine == Engine.Standard || openEnglish(app) != null) { load(app); ensurePool() }
+        if (engine == Engine.Standard || openEnglish(app) != null) { load(app, translate = translate); ensurePool() }
         keep()
         return opened != before
     }
@@ -193,19 +193,23 @@ internal object SpeechModel {
     }
 
     private fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
-        val model = load(app)
+        val model = load(app, translate = translate)
         ensurePool()
         decodeStarts()
         // whisper.cpp's timings belong to this decode only once one ran; with no model they are an earlier one's.
         if (handle != 0L) whisperRan = true
         var bytes = if (handle != 0L) Whisper.decode(handle, model == ModelStore.small, pcm, count, threads, language, translate, prompt, job) else null
-        // Unusable downloaded weights are removed and fall back to the bundled model.
+        // Keep a verified download after a transient decode failure. Retry once with the smaller model.
         if (bytes == null && model != null && abandoned != job) {
             unload()
-            model.delete(app)
-            if (model != ModelStore.small) SpeechPreferences(app).localModel = ModelStore.small
-            val fallback = load(app)
-            if (handle != 0L) { whisperRan = true; bytes = Whisper.decode(handle, fallback == ModelStore.small, pcm, count, threads, language, translate, prompt, job) }
+            val fallback = if (model == ModelStore.small) {
+                open(app, null)
+                null
+            } else load(app, ModelStore.small)
+            if (handle != 0L) {
+                whisperRan = true
+                bytes = Whisper.decode(handle, fallback == ModelStore.small, pcm, count, threads, language, translate, prompt, job)
+            }
         }
         return bytes?.decodeToString()?.trim()
     }
@@ -265,9 +269,10 @@ internal object SpeechModel {
 
     /** Only Small accepts the short encoder window. A timing run never changes the user's choice
      * or reports a fallback as the requested model. */
-    private fun load(app: Context, requested: ModelStore? = null): ModelStore? {
+    private fun load(app: Context, requested: ModelStore? = null, translate: Boolean = false): ModelStore? {
         val preferences = SpeechPreferences(app)
-        val model = requested ?: preferences.localModel
+        // Keep translation on the original model. Turbo is trained for transcription only.
+        val model = requested ?: if (translate) ModelStore.small else preferences.localModel
         val installed = model.installed(app)?.absolutePath
         if (handle != 0L && installed != null && loaded == installed) return model
         if (handle != 0L && loaded == "" && installed == null && model == ModelStore.small) return null

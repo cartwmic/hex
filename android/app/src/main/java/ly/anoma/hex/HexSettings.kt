@@ -395,6 +395,22 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Updates.SettingsCard()
                     }
                     Page.Dictation -> {
+                        Card {
+                            val selected = remember(revision) { speech.localModel }
+                            LocalModels(selected, download) { speech.localModel = it }
+                            // Not while Automatic chooses among several languages: those dictations all use today's model.
+                            // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
+                            // true now: waiting for Wi-Fi, downloading, stopped, or in use.
+                            val size = ModelStore.english.megabytes
+                            val line = if (selected != ModelStore.small || !fastEnglish || listening) null else if (chosenForPhone) when (english) {
+                                ModelStore.State.Ready -> stringResource(R.string.fast_english_chosen)
+                                ModelStore.State.WaitingForWifi -> stringResource(R.string.fast_english_chosen_waiting, size)
+                                is ModelStore.State.Loading -> stringResource(R.string.fast_english_chosen_loading, size, english.percent)
+                                is ModelStore.State.Retry -> stringResource(R.string.fast_english_chosen_problem, stringResource(fastEnglishProblem(english.problem)))
+                                ModelStore.State.Available -> null
+                            } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
+                            if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
+                        }
                         ServerSettings()
                         Card {
                             Entry(stringResource(R.string.settings_style), value = stringResource(style.label), action = { open(Page.Styles) })
@@ -434,22 +450,6 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                     })
                             }
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
-                        }
-                        Card {
-                            val selected = remember(revision) { speech.localModel }
-                            LocalModels(selected, download) { speech.localModel = it }
-                            // Not while Automatic chooses among several languages: those dictations all use today's model.
-                            // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
-                            // true now: waiting for Wi-Fi, downloading, stopped, or in use.
-                            val size = ModelStore.english.megabytes
-                            val line = if (selected != ModelStore.small || !fastEnglish || listening) null else if (chosenForPhone) when (english) {
-                                ModelStore.State.Ready -> stringResource(R.string.fast_english_chosen)
-                                ModelStore.State.WaitingForWifi -> stringResource(R.string.fast_english_chosen_waiting, size)
-                                is ModelStore.State.Loading -> stringResource(R.string.fast_english_chosen_loading, size, english.percent)
-                                is ModelStore.State.Retry -> stringResource(R.string.fast_english_chosen_problem, stringResource(fastEnglishProblem(english.problem)))
-                                ModelStore.State.Available -> null
-                            } else if (english == ModelStore.State.Ready) stringResource(R.string.fast_english_in_use) else null
-                            if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
                         }
                     }
                     Page.Keyboard -> {
@@ -1030,7 +1030,7 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     val app = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val running by LocalSample.running.collectAsState()
-    Entry("On this phone", "Larger models made fewer mistakes on synthetic speech. Try the same ten seconds of English on each. No microphone or server is used.", noteLines = 6)
+    Entry("On this phone", "Larger downloads made fewer errors than Small on synthetic speech. Translation uses the original model. Time each model with a built-in clip, without the microphone or server.", noteLines = 6)
     for ((store, name) in ModelStore.localModels) {
         Rule()
         val state by store.state.collectAsState()

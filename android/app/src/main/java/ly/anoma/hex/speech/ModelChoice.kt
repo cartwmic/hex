@@ -133,6 +133,7 @@ internal class ModelChoiceStore(context: Context) {
 
     /** A dictation finished: measured only while the lab is on and nothing is decided. Durations and counts only. */
     fun dictated(times: DictationTimes, options: SpeechOptions) {
+        if (speech.localModel != ModelStore.small) return
         val now = state
         if (!ModelChoice.measures(speech.pickModel, speech.fastEnglishOffByHand, now)) return
         val sample = ModelChoice.sample(times, options, decodeScale()) ?: return
@@ -148,6 +149,7 @@ internal class ModelChoiceStore(context: Context) {
     /** Hex was opened ([MainActivity]'s onResume, never the keyboard or an [OfflineScreen]): acts on a choice. The download
      * is [ModelStore.english]'s, which waits for Wi-Fi on a network that charges for data. */
     fun opened() {
+        if (speech.localModel != ModelStore.small) return
         val store = ModelStore.english
         val action = ModelChoice.whenOpened(speech.pickModel, state, speech.fastEnglish, speech.fastEnglishOffByHand,
             store.installed(app) != null, store.state.value.let { it is ModelStore.State.Loading || it == ModelStore.State.WaitingForWifi })
