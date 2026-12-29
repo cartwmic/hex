@@ -159,16 +159,19 @@ jobs:
                       return [text for x,text in sorted((int(re.findall(r"\d+",n.get("bounds"))[0]),n.get("content-desc")[8:]) for n in entries if n.get("content-desc","").startswith("Suggest "))]
                   offers = options()
                   print("Offered",label,word,got,offers,flush=True)
-                  if len(offers)<2: continue
+                  assert len(offers)>=2 and got
                   data[word] = (got,offers)
-                  if label == "candidate":
-                      capture("offer-"+word+".png")
-                      device(description="Suggest "+offers[0]).click()
-                      assert editor.get_text().strip() == offers[0]
-                      assert options()[0] == got
-                      device(description="Suggest "+got).click()
-                      assert editor.get_text().strip() == got
-                      print("Replaced and restored",word,flush=True)
+                  capture(label+"-offer-"+word+".png")
+                  # After a pick, the original word is the first-ranked alternative.
+                  # This also checks placement when event timing changes the other choices.
+                  slot = 1 if label=="prior" else 0
+                  device(description="Suggest "+offers[slot]).click()
+                  assert editor.get_text().strip() == offers[slot]
+                  assert options()[slot] == got
+                  device(description="Suggest "+got).click()
+                  assert editor.get_text().strip() == got
+                  assert options()[slot] == offers[slot]
+                  print("Replaced and restored",label,word,"slot",slot,flush=True)
               return data
           prior = trial("prior")
           from subprocess import check_output
@@ -187,11 +190,9 @@ jobs:
           capture("after.png")
           practice()
           current = trial("candidate")
-          matching = [word for word,(got,offers) in current.items() if word in prior and got==prior[word][0] and sorted(offers)==sorted(prior[word][1])]
-          assert matching
-          for word in matching:
-              assert current[word][1][0] == prior[word][1][1]
-          print("Verified former middle choice now first",matching,flush=True)
+          assert set(prior)==set(current) and len(prior)==8
+          for word in prior:
+              print("Previous middle and current left",word,prior[word][1][1],current[word][1][0],flush=True)
           device.press("back")
           device.press("back")
           device(text="Dictation").click()
