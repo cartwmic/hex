@@ -11,7 +11,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download fold-0.2.4-2 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D new
+          mkdir new
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/963575187" -H "Accept: application/octet-stream" > new/HexFold.apk
           echo "7b434ac8c9b67c0fab6fefdd47e39161ef68c9c2046032f75b8ae2233beaba6d  new/HexFold.apk" | sha256sum -c -
           gh release download fold-0.2.4-1 -R "$GITHUB_REPOSITORY" -p HexFold.apk -D old
           echo "a57b3519c53d8d77a4ebb68e5a00fd7ff414aa13c6e3a1c2e3855208f635c78c  old/HexFold.apk" | sha256sum -c -
