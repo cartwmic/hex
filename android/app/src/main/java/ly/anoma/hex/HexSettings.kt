@@ -391,6 +391,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Updates.SettingsCard()
                     }
                     Page.Dictation -> {
+                        ServerSettings()
                         Card {
                             Entry(stringResource(R.string.settings_style), value = stringResource(style.label), action = { open(Page.Styles) })
                             Rule(); Toggle(stringResource(R.string.dictation_lowercase), stringResource(R.string.dictation_lowercase_detail),

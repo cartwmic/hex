@@ -187,6 +187,8 @@ internal class MicCapture(
         private set
     /** Whether a new dictation can start: nothing holds the microphone. */
     val canStart get() = active == null
+    val usingServer get() = (active ?: queue.firstOrNull())?.options?.server != null
+    private val serverSpeech = ServerSpeech(context)
 
     /** [field]: the keyboard's number for the field it is spoken in, handed back with the text. [end]: the recording
      * also stops by itself once the speech ends (null: only ✓ or the 1-minute stop end it). [audio]: the context the
@@ -200,7 +202,7 @@ internal class MicCapture(
         // The model loads while the person speaks, not after they let go.
         transcriber.execute {
             try {
-                if (!ticket.cancelled) { ticket.prepareLoaded = recognizer.prepare(ticket.options); ticket.preparedAt = System.nanoTime() }
+                if (!ticket.cancelled && ticket.options.server == null) { ticket.prepareLoaded = recognizer.prepare(ticket.options); ticket.preparedAt = System.nanoTime() }
             } catch (_: Throwable) {}
         }
         recorder.execute {
@@ -254,7 +256,9 @@ internal class MicCapture(
         active = null
         queue.forEach { it.cancelled = true }
         queue.clear()
-        decoding?.takeIf { it.cancelled }?.let { recognizer.abort(it.job) }
+        decoding?.takeIf { it.cancelled }?.let {
+            if (it.options.server != null) serverSpeech.abort(it.job) else recognizer.abort(it.job)
+        }
         publish(SpeechPhase.Idle)
     }
 
@@ -336,8 +340,10 @@ internal class MicCapture(
             decoding = ticket
             try {
                 if (ticket.cancelled) return@execute
-                val heard = recognizer.decode(pcm, count, ticket.options, ticket.job)
-                ticket.spent = recognizer.spent(ticket.job)
+                val server = ticket.options.server
+                val heard = if (server == null) {
+                    recognizer.decode(pcm, count, ticket.options, ticket.job).also { ticket.spent = recognizer.spent(ticket.job) }
+                } else serverSpeech.decode(server, pcm, count, ticket.job) { ticket.cancelled }
                 if (ticket.cancelled) return@execute
                 // Labs › Automatic listens for the language: formatted and inserted in the language it was written in.
                 val options = heard.spoken?.let(ticket.options::writtenIn) ?: ticket.options

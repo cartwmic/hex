@@ -1,0 +1,15 @@
+<resources>
+    <string name="server_local">Keyboard dictation runs on this phone</string>
+    <string name="server_on">Keyboard dictation uses your server</string>
+    <string name="server_disclosure">When enabled, only keyboard dictation audio goes to the address you choose. The keyboard never sends text from the field to that server.</string>
+    <string name="server_url">Full HTTPS transcription address</string>
+    <string name="server_model">Model</string>
+    <string name="server_key">API key (optional)</string>
+    <string name="server_saved_key">Leave blank to use the saved key.</string>
+    <string name="server_changed">Enter the key again for this address or model. To use no key, erase the saved settings first.</string>
+    <string name="server_invalid">Enter a full HTTPS address without sign-in details, a query or a fragment.</string>
+    <string name="server_failed">Could not save the settings. Check the details and enter the key again if needed.</string>
+    <string name="server_enable">Enable server</string>
+    <string name="server_disable">Use this phone instead</string>
+    <string name="server_erase">Erase server settings and key</string>
+</resources>

@@ -623,6 +623,9 @@ class HexKeyboard : InputMethodService() {
      * email or number field, a terminal's, or one that asks not to be learned from. Nothing read is kept or logged. */
     private fun dictationOptions(): SpeechOptions {
         val options = preferences.options(nextEnglish)
+        if (!options.translate) ly.anoma.hex.ServerSettingsStore.active(this)?.let {
+            return options.copy(server = it)
+        }
         if (!preferences.fieldWords) return options
         val editor = currentInputEditorInfo ?: return options
         val kind = FieldTyping.of(editor.inputType, editor.imeOptions)
@@ -719,6 +722,8 @@ class HexKeyboard : InputMethodService() {
         bar?.removeCallbacks(pendingLeave)
         if (!switchToPreviousInputMethod()) getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
+    internal val usingServer get() = capture.usingServer
+
     private fun showStatus(phase: SpeechPhase, note: String?) {
         // Hands-free dictation can outlast the display timeout; a hidden IME would cancel it.
         window?.window.keepAwake(phase)
@@ -738,7 +743,7 @@ class HexKeyboard : InputMethodService() {
         view?.status(phase, spoken ?: idleHint(), note != null)
     }
     /** The bar's line for [phase] when there is no note. */
-    private fun barText(phase: SpeechPhase) = getString(when (phase) {
+    private fun barText(phase: SpeechPhase) = if (usingServer) getString(R.string.fold_server_active) else getString(when (phase) {
         SpeechPhase.Opening, SpeechPhase.Listening -> R.string.voice_only_listening
         SpeechPhase.Transcribing -> R.string.keyboard_transcribing
         SpeechPhase.Idle -> when {
