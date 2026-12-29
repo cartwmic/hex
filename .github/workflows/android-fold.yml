@@ -125,14 +125,24 @@ jobs:
           import math, random, time
           def trial(label):
               editor = device(className="android.widget.EditText")
-              centers = {}
-              top = device(descriptionMatches="[Qq]").info["bounds"]["top"]
-              for letter in "abcdefghijklmnopqrstuvwxyz":
-                  nodes = device(descriptionMatches=f"[{letter.upper()}{letter}]")
-                  keys = [node.info["bounds"] for node in nodes]
-                  print("Bounds", label, letter, keys, flush=True)
-                  key, = [k for k in keys if k["top"] >= top and k["left"] >= 370]
-                  centers[letter] = ((key["left"]+key["right"])/2, (key["top"]+key["bottom"])/2)
+              import xml.etree.ElementTree as ET, re
+              def positions():
+                  centers = {}
+                  for node in ET.fromstring(device.dump_hierarchy()).iter("node"):
+                      letter = node.get("content-desc","").lower()
+                      if not re.fullmatch("[a-z]",letter): continue
+                      l,t,r,b = map(int,re.findall(r"-?\d+",node.get("bounds")))
+                      if l >= 370 and t >= 1080 and b <= 1420:
+                          centers[letter] = ((l+r)/2,(t+b)/2)
+                  return centers
+              centers = positions()
+              for _ in range(10):
+                  time.sleep(0.3)
+                  fresh = positions()
+                  if len(fresh)==26 and centers==fresh: break
+                  centers = fresh
+              else: raise AssertionError(centers)
+              print("Settled keys",label,centers,flush=True)
               for row in ("qwertyuiop","asdfghjkl","zxcvbnm"):
                   for a,b in zip(row,row[1:]):
                       assert 30 < centers[b][0]-centers[a][0] < 40 and centers[b][1]==centers[a][1], (a,b,centers)
