@@ -312,6 +312,9 @@
     <string name="offer_copied">Offer what I just copied</string>
     <string name="offer_copied_detail">With Clipboard history and Keyboard tools on, a text copied in the last 2 minutes shows once in the strip of an empty field. Tap it to type it, or ✕ to hide it.</string>
     <string name="fold_history_settings">Turn on clipboard history in Keyboard settings</string>
+    <string name="fold_thumb_on">Turn on right thumb</string>
+    <string name="fold_thumb_off">Use full width</string>
+    <string name="fold_thumb_split">Right thumb unavailable while split</string>
     <string name="fold_thumb">Right thumb</string>
     <string name="fold_thumb_detail">Keep the keys on the right. Split takes over when unfolded if enabled.</string>
     <string name="fold_width">Keyboard width</string>
