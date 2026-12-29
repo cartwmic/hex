@@ -324,10 +324,6 @@ internal class SpatialDecoder(val model: TypingModel) {
         val readings = ArrayList<Reading>()
         // iOS applies the language score only to the five best spatial readings.
         val found = search(taps, 0, taps.size, 1, swears, previous).sortedWith(spatialOrder)
-        if (model.language == "en" && typed.length >= 3 && previous >= 0 && yours < 0 &&
-            typed.indices.all { taps[it].choices.firstOrNull() == model.code(typed[it]) }) {
-            missingLetter(typed, previous, found, cost)?.let { return it }
-        }
         for ((w, spatial) in found.take(5)) if (w != literal)
             readings.add(Reading(model.text(w), spatial + lmWeight * model.languageCost(previous, w), model.frequencyCost(w)))
         if (personal != null) for ((w, spatial) in search(taps, 0, taps.size, 1, swears, previous, personal).sortedWith(spatialOrder).take(3))
@@ -400,6 +396,14 @@ internal class SpatialDecoder(val model: TypingModel) {
                     shown.add(0, fallback)
                 }
             }
+        }
+        if (model.language == "en" && typed.length >= 3 && previous >= 0 && yours < 0 &&
+            replace?.contains(' ') != true && typed.indices.all { taps[it].choices.firstOrNull() == model.code(typed[it]) }) {
+            // An adjacent key with clear touch evidence need not wait for a language tie-break.
+            val word = replace?.let(model::index) ?: -1
+            val touch = if (word >= 0) found.firstOrNull { it.word == word }?.cost else null
+            if (touch == null || touch + 2.0 >= EDIT_COST)
+                missingLetter(typed, previous, found, cost)?.let { return it }
         }
         if (best == null && replace == null) return none
         return Decision(replace, shown.take(3))

@@ -242,7 +242,9 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         val near = if (!autocorrect && nearWords && !standIn) replacement() else null
         val pool = ArrayList<String>(4)
         val lower = lookup(token.lowercase())
-        val showTyped = standIn || fix != null || near != null || blocked(token) || knows(lower)
+        val competing = nearWords && !standIn && spatial && !protected() && decision?.contested == true
+        // Space already keeps the spelling. Use the strip for the alternatives instead.
+        val showTyped = standIn || fix != null || near != null || blocked(token) || (!competing && knows(lower))
         val size = if (showTyped) 2 else 3
         val lowered = !addsCapitals && token.none { it.isUpperCase() }
         fun add(word: String) {
@@ -270,7 +272,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
         val personalCompletions = decoder.personal?.completions(lookup(token)).orEmpty()
         if (token.length >= 2) personalCompletions.firstOrNull()?.let { add(yours(it)) }
         val short = if (!standIn && token.length <= 3) model.completionsAfter(lower, previous, suggestSwearWords).map { shown(model.text(it)) } else emptyList()
-        if (fix == null) short.firstOrNull { s -> pool.none { it.equals(s, ignoreCase = true) } }?.let(::add)
+        if (fix == null && !competing) short.firstOrNull { s -> pool.none { it.equals(s, ignoreCase = true) } }?.let(::add)
         val readings = nearWords && !standIn && spatial && token.length >= 2 && !protected()
         fun reading(text: String) = if (decoder.personal?.owns(text) == true) yours(text) else shown(text)
         // A reading of a token typed with no apostrophe gets no wrong truncation ("unaltro" never offers "un'altro").
