@@ -107,8 +107,9 @@ jobs:
                   device.screenshot(name+".png")
                   for case in cases:
                       prefix = case["before"] + " "
-                      editor.set_text(prefix)
+                      editor.set_text(case["before"])
                       shell("input", "keyevent", "KEYCODE_MOVE_END")
+                      device.click(*keys["space"])
                       for letter in case["typed"]:
                           device.click(*keys[letter])
                       actual = editor.get_text()
