@@ -1457,7 +1457,7 @@ internal class KeyboardEngine(
         if (!commitToTarget(inserted)) return
         swiped = Swiped(text, alternatives); takenBack = null
         swipeAnchor = advanceBefore(b, 0, inserted)
-        showStrip(alternatives.map { Suggestion(it, Suggestion.Kind.Word) })
+        showSwipeAlternatives(alternatives)
         inputDone()
     }
 
@@ -1489,19 +1489,25 @@ internal class KeyboardEngine(
         else shown
     }
 
-    /** The strip's other readings after a swipe, cased as its word is; a reading that is one of your shortcuts shows
-     * as its phrase (the swiped word's first), which space never puts in. */
+    /** The runner-up is the leftmost action, even when either reading has a shortcut. */
     private fun swipeAlternatives(w: TypingWord, readings: List<String>, capital: Boolean, beforeText: String): List<String> {
-        val out = ArrayList<String>(3)
         fun phrase(reading: String) = w.decoder.personal?.shortcut(
             if (capital) reading.replaceFirstChar { it.uppercase(java.util.Locale.ROOT) } else reading)
+        val out = linkedSetOf<String>()
+        readings.getOrNull(1)?.let { out.add(swipeCased(it, capital, beforeText)) }
         phrase(readings.first())?.let(out::add)
         for (r in readings.drop(1)) {
-            val item = phrase(r) ?: swipeCased(r, capital, beforeText)
-            if (out.none { it == item }) out.add(item)
-            if (out.size == 3) break
+            out.add(phrase(r) ?: swipeCased(r, capital, beforeText))
+            if (out.size == Suggestion.SLOTS) break
         }
-        return out
+        return out.toList()
+    }
+
+    private fun showSwipeAlternatives(alternatives: List<String>) {
+        steady.forget()
+        surface?.shown(List(Suggestion.SLOTS) { i ->
+            alternatives.getOrNull(i)?.let { Suggestion(it, Suggestion.Kind.Word) }
+        })
     }
 
     /** The strip tapped right after a swipe: another reading takes the swiped word's place, or a word delete took
@@ -1521,7 +1527,7 @@ internal class KeyboardEngine(
         if (!sameAnchor(swipeAnchor, b) || !replace(s.word, text)) { forgetSwipe(); return false }
         val alternatives = (listOf(s.word) + s.alternatives.filter { it != text }).take(3)
         swiped = Swiped(text, alternatives); swipeAnchor = advanceBefore(b, s.word.length, text)
-        showStrip(alternatives.map { Suggestion(it, Suggestion.Kind.Word) })
+        showSwipeAlternatives(alternatives)
         return true
     }
 

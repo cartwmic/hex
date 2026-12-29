@@ -181,6 +181,7 @@ class KeyboardAuditFixesTest {
         selEnd: Int = initial.length,
         var lang: Spoken = Spoken.English,
         val adaptive: AdaptiveTouch? = null,
+        shortcuts: Map<String, String> = emptyMap(),
     ) {
         val prefs = TypingPreferences(MemoryPrefs())
         val editor = FakeEditor(initial, selStart, selEnd)
@@ -192,7 +193,11 @@ class KeyboardAuditFixesTest {
             feedback = prefs,
             layoutLanguage = { lang },
             typingLanguage = { lang.layoutCode },
-            loadDecoder = { SpatialDecoder(model(it)) },
+            loadDecoder = { language ->
+                SpatialDecoder(model(language)).also {
+                    if (shortcuts.isNotEmpty()) it.personal = ly.anoma.hex.typing.PersonalWords(it.model, emptyList(), shortcuts)
+                }
+            },
             clock = { now },
             main = null,
             adaptiveTouch = { adaptive },
@@ -441,6 +446,22 @@ class KeyboardAuditFixesTest {
         assertNotNull(sw.engine.beginSwipe())
         sw.engine.endSwipe(listOf("iphone", "phone"))
         assertEquals("iPhone", sw.editor.text.toString())
+    }
+
+    @Test fun swipeRunnerUpIsFirstAndOneTapReplacesOnlyTheLastWord() {
+        for (shortcuts in listOf(emptyMap(), mapOf("wire" to "wire transfer", "write" to "write back"))) {
+            val h = Harness("Please ", shortcuts = shortcuts)
+            assertNotNull(h.engine.beginSwipe())
+            h.engine.endSwipe(listOf("wire", "write", "wore", "were"))
+            assertEquals("Please wire", h.editor.text.toString())
+            val expected = if (shortcuts.isEmpty()) listOf("write", "wore", "were") else listOf("write", "wire transfer", "write back")
+            assertEquals(expected, h.surface.lastShown.map { it?.text })
+            h.engine.pickSuggestion(h.surface.lastShown.first()!!.text)
+            assertEquals("Please write", h.editor.text.toString())
+            assertEquals("wire", h.surface.lastShown.first()!!.text)
+            h.engine.pickSuggestion("wire")
+            assertEquals("Please wire", h.editor.text.toString())
+        }
     }
 
     @Test fun enterTeachesAdaptiveTouchBeforeResettingWord() {

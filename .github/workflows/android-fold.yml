@@ -1,7 +1,7 @@
 name: Android Fold
 on:
   push:
-    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-thumb-turns, android-thumb-speech, android-model-notes]
+    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-thumb-turns, android-thumb-speech, android-model-notes, android-first-tap]
   workflow_dispatch:
 
 permissions:
