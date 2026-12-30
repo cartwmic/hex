@@ -659,7 +659,7 @@ class NeverSuggestTest {
             }, pitch, 58.9)
             val adjusted = ly.anoma.hex.keyboard.ThumbWidth.swipeGrid(layout, 1f, width < 400)
             val legacy = KeyGrid(adjusted.centres, adjusted.pitchX, adjusted.pitchY)
-            val trails = List(5) { mutableListOf<String>() }
+            val trails = List(10) { mutableListOf<String>() }
             var last = -1
             java.util.zip.GZIPInputStream(File("paths-$style-$width.gz").inputStream()).bufferedReader().useLines { lines ->
                 for (line in lines.filterNot { it.startsWith("#") }) {
@@ -672,22 +672,30 @@ class NeverSuggestTest {
                     val ts = DoubleArray(points.size) { points[it][2] }
                     val pos = cols[1].toInt()
                     val id = cols[0].toInt()
-                    val sentence = evaluation[id]
+                    val sentence = evaluation[id + if (style=="reach") 0 else 400]
                     check(sentence[pos] == word)
                     if (last != id) { trails.forEach { it.clear() }; last = id }
                     val results = trails.mapIndexed { index, prefix ->
                         // Single-key words without gestures are entered as taps.
                         while (prefix.size < pos) prefix.add(sentence[prefix.size])
                         val prev = prefix.lastOrNull()
-                        val choices = own.decode(xs, ys, ts, xs.size, if (index==4) legacy else adjusted, prev, 8).candidates
+                        SwipeDecoder.direction = if (index>=8) -1.0 else if (index%2==1) 1.0 else 0.0
+                        val choices = own.decode(xs, ys, ts, xs.size, adjusted, prev, 8).candidates
                         val top = choices.firstOrNull()?.text.orEmpty()
                         val second = choices.getOrNull(1)?.text.orEmpty()
                         val gap = if (choices.size<2) 999.0 else choices[1].cost-choices[0].cost
                         val left = pairs[prev.orEmpty() to top] ?: 0
                         val right = pairs[prev.orEmpty() to second] ?: 0
-                        val swap = when (index) {
-                            1 -> gap<=1 && kotlin.math.ln((right+1.0)/(left+1.0)) > gap
-                            2,3 -> if (gap>1 || (index==3 && right<=left)) false else {
+                        fun association(candidate:String): Double {
+                            val id = model.index(candidate)
+                            val previousId = model.index(prev.orEmpty())
+                            if (id<0 || previousId<0) return 0.0
+                            return model.unigramCost(id)+0.92-model.languageCost(previousId,id)
+                        }
+                        val swap = if (gap>1) false else when (index) {
+                            2,3,9 -> (association(second)-association(top))*0.5>gap
+                            4,5 -> kotlin.math.ln((right+1.0)/(left+1.0)) > gap
+                            6,7 -> {
                                 val scores = context.scores(prefix.joinToString(" "), listOf(top,second))
                                 scores.size==2 && scores.getValue(second)-scores.getValue(top)>=2f
                             }
@@ -697,7 +705,7 @@ class NeverSuggestTest {
                         prefix.add(chosen)
                         if (chosen == word) 1 else 0
                     }
-                    println("Rolling $style $width $id $pos $word ${results.joinToString(" ")}")
+                    println("Rolling $style $width $id $pos ${results.joinToString(" ")}")
                 }
             }
         }

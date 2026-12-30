@@ -341,6 +341,7 @@ def main():
             sentences = [line.rstrip("\n").split("\t")[2].lower() for line in src]
         with open("app/new.txt") as source:
             sentences = source.read().lower().splitlines()
+            sentences = sentences[:400] if a.seed==12150 else sentences[400:]
         rng = SplitMix64((a.seed * 7919 + SEED_OFFSET[a.lang]) & MASK)
         for n, sentence in enumerate(sentences[:a.limit]):
             words = [w for w in sentence.split(" ") if w]  # as Swift's split: no empty words

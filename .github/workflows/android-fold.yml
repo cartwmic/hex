@@ -1,7 +1,7 @@
 name: Android Fold
 on:
   push:
-    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-prefix-check]
+    branches: [android-fold, android-typing, android-dictation, android-suggestions, android-recovery, android-thumb-fix, android-recovery-final, android-joint-check]
   workflow_dispatch:
 
 permissions:
@@ -30,16 +30,21 @@ jobs:
           echo "7fb69ad9f6866d8983183c930e33828f326470bf6ad8bbb2ad4ed957a92e9414  app/bert.bin" | sha256sum -c -
           echo "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3  app/vocab.txt" | sha256sum -c -
           g++ -O3 -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" app/context.cpp -o app/libcontext.so
-          sed -n '2,49p' benchmark/english.tsv | cut -f6 > app/new.txt
-          awk -F '\t' 'NR>1 && !seen[tolower($2" "$4)]++ {print $2, $4}' benchmark/typing/thumb-sentences.tsv >> app/new.txt
-          for word in water want walk warm wait wash wall wake watch wave way waste walkaway waist wander wallet wagon was walking wanted; do
-            for prefix in "we can see the word" "the next word is" "please spell" "I wrote" "it says" "the title was" "the correct spelling is" "show me" "can you say" "I heard"; do
-              echo "$prefix $word" >> app/new.txt
-            done
-          done
+          python3 -m pip install pyarrow
+          curl --retry 2 -fsSL https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/all/test.clean/0000.parquet -o clean.parquet
+          echo '7113aa4c3cf963fb54697145719a7725f984c8836d1c494a554cbb9f1a017df0  clean.parquet' | sha256sum -c -
+          # LibriSpeech, Panayotov et al., CC BY 4.0 https://www.openslr.org/12/
+          python3 - <<'PY'
+          import pyarrow.parquet as pq,random,re,gzip
+          history={row.split('\t')[2].lower() for row in gzip.open('benchmark/typing/held-out/en.tsv.gz','rt')}
+          texts=pq.read_table('clean.parquet',columns=['text'])['text'].to_pylist()
+          rows=sorted(set(' '.join(t.lower().split()[:12]) for t in texts if len(t.split())>=4 and re.fullmatch("[A-Z' ]+",t)) - history)
+          with open('app/new.txt','w') as f:
+              print(*random.Random(43219).sample(rows,800),sep='\n',file=f)
+          PY
           for width in 300 200; do
-            python3 benchmark/typing/swipe_paths.py en app/paths-reach-$width.gz --limit 550 --seed 12150 --flow 0.45 --hesitate 0.12 --thumb "$width"
-            python3 benchmark/typing/swipe_paths.py en app/paths-free-$width.gz --limit 550 --seed 4489 --flow 0.75 --hesitate 0.05 --thumb "$width" --rate 60
+            python3 benchmark/typing/swipe_paths.py en app/paths-reach-$width.gz --limit 400 --seed 12150 --flow 0.45 --hesitate 0.12 --thumb "$width"
+            python3 benchmark/typing/swipe_paths.py en app/paths-free-$width.gz --limit 400 --seed 4489 --flow 0.75 --hesitate 0.05 --thumb "$width" --rate 60
           done
           ./gradlew :app:testDebugUnitTest --tests '*NeverSuggestTest.swipeWidths' -x prepareSpeechModel
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
