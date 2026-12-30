@@ -1,4 +1,5 @@
 package ly.anoma.hex.keyboard
+import ly.anoma.hex.sendPracticeReading
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -1208,6 +1209,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             // A tap that slid ("a" dragged a little too far and back): its letter goes in as a tap's would.
             ime.engine.cancelSwipe()
             slidTap = true; key.performClick(); slidTap = false
+            return
+        }
+        if (ime.sendPracticeReading(readings.firstOrNull().orEmpty())) {
+            ime.engine.cancelSwipe()
             return
         }
         ime.engine.endSwipe(readings)
