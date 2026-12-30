@@ -74,10 +74,10 @@ private enum class Page(val title: Int) {
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     HoldDelays(R.string.hold_delay), Holds(R.string.hold_space), Sounds(R.string.dictation_sound),
-    HardwareShortcuts(R.string.hardware_shortcut), Practice(R.string.swipe_practice);
+    HardwareShortcuts(R.string.hardware_shortcut), Practice(R.string.swipe_practice), History(R.string.dictation_history);
     val parent get() = when (this) {
         Diagnostics, KeyColors, HoldDelays, Holds, Sounds, HardwareShortcuts -> Labs
-        Language, Styles, Replacements, WordsFile -> Dictation
+        Language, Styles, Replacements, WordsFile, History -> Dictation
         Layout, Height, Practice -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
@@ -412,6 +412,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
                         }
                         ServerSettings()
+                        Card { Entry(stringResource(R.string.dictation_history), action = { open(Page.History) }) }
                         Card {
                             Entry(stringResource(R.string.settings_style), value = stringResource(style.label), action = { open(Page.Styles) })
                             Rule(); Toggle(stringResource(R.string.dictation_lowercase), stringResource(R.string.dictation_lowercase_detail),
@@ -452,6 +453,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             WordsRows(speech, words, revision, customVocabulary, { open(Page.Replacements) }, { open(Page.WordsFile) })
                         }
                     }
+                    Page.History -> DictationHistoryPage(speech, revision)
                     Page.Practice -> SwipePracticePage(swipe) { typing.swipe = true }
                     Page.Keyboard -> {
                         Card {
@@ -513,6 +515,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         // What each lab keeps, one row per lab under its own name: rows with no arrow, so they read as a
                         // list, not as links. The policy, one tap below, keeps the long form.
                         Label(stringResource(R.string.settings_privacy_labs), muted = true, size = 14, lines = Int.MAX_VALUE)
+                        Card { Entry(stringResource(R.string.dictation_history), stringResource(R.string.dictation_history_detail), noteLines = Int.MAX_VALUE) }
                         Card {
                             listOf(R.string.learn_fixes to R.string.settings_privacy_lab_fixes,
                                 R.string.adaptive_touch to R.string.settings_privacy_lab_touch,

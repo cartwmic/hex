@@ -243,8 +243,8 @@ class StripTextTest {
         // Stopped at 1 minute without ✓, the model loaded by the decode, no text, and nothing readable from the decode.
         assertEquals("""
             Last dictation (durations only, held in memory until Hex's process ends; a dictation discarded with ✕ isn't counted; nothing said or typed):
-              on Home, 60.0 s recorded, 58.2 s kept; standard dictation; model loaded after the 1-minute stop
-              after the 1-minute stop: recording stopped 0 ms, decode started 1250 ms, decode finished 1300 ms, no text inserted
+              on Home, 60.0 s recorded, 58.2 s kept; standard dictation; model loaded after the recording stopped
+              after the recording stopped: recording stopped 0 ms, decode started 1250 ms, decode finished 1300 ms, no text inserted
               decode 50 ms; processor not readable
 
         """.trimIndent(), lastDictationLines(DictationTimes(DictationPlace.Home, 60_000, 58_200, ModelAtTick.LoadedAfter, 0,

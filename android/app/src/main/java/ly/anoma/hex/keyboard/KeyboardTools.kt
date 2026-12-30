@@ -1,9 +1,14 @@
 package ly.anoma.hex.keyboard
 
+import ly.anoma.hex.typing.Suggestion
 import ly.anoma.hex.typing.TypingWord
 
 /** A button the strip shows in its empty line (Labs › Keyboard › Keyboard tools), left to right. */
 internal enum class StripTool { Emoji, Paste, Clipboard, Settings, Undo }
+
+/** Whether the strip has its Dictation history key: always while no word needs the line, and beside suggestions only when
+ * each of the three keeps its full width. [room] is what the line has left for them, in dp. */
+internal fun historyKeyFits(suggesting: Boolean, room: Int) = !suggesting || room - 40 >= 56 * Suggestion.SLOTS
 
 /** Which tools the strip shows: none in a password field, while it has suggestions, Undo dictation, a
  * notice, the menu or a dictation to show instead, or with the lab off. Emoji needs the letters page,

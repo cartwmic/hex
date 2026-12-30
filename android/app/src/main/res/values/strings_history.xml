@@ -1,0 +1,20 @@
+<resources>
+    <string name="dictation_history">Dictation history</string>
+    <string name="dictation_history_detail">Keeps the recording and words of each dictation on this phone until you delete them, never in a backup. Password fields, private fields and dictations other apps ask Hex for are left out. A recording leaves the phone only when you use your server.</string>
+    <string name="dictation_history_keep">Keep dictations</string>
+    <string name="dictation_history_empty">Your dictations will show here, with their recordings.</string>
+    <string name="dictation_history_off">History is off. Turn it on in Hex Fold under Dictation.</string>
+    <string name="dictation_history_unfinished">Not transcribed. Tap, then Retry.</string>
+    <string name="dictation_history_older">Show older</string>
+    <string name="dictation_history_insert">Insert</string>
+    <string name="dictation_history_play">Play</string>
+    <string name="dictation_history_stop">Stop</string>
+    <string name="dictation_history_retry">Retry</string>
+    <string name="dictation_history_delete_sure">Sure?</string>
+    <string name="dictation_history_clear">Delete all dictations</string>
+    <string name="dictation_history_clear_sure">Tap again to delete every recording and its words</string>
+    <plurals name="dictation_history_used">
+        <item quantity="one">%1$d dictation · %2$s on this phone</item>
+        <item quantity="other">%1$d dictations · %2$s on this phone</item>
+    </plurals>
+</resources>

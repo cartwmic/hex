@@ -53,6 +53,11 @@ import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.FieldWords
 import ly.anoma.hex.speech.MicCapture
+import ly.anoma.hex.speech.ModelStore
+import ly.anoma.hex.speech.DictationHistory
+import ly.anoma.hex.speech.FASTER_NAME
+import ly.anoma.hex.speech.SERVER_NAME
+import ly.anoma.hex.speech.clock
 import ly.anoma.hex.speech.Signature
 import ly.anoma.hex.speech.SpeechPhase
 import ly.anoma.hex.speech.SpeechOptions
@@ -82,7 +87,6 @@ internal fun Context.speechNote(note: String?) = when (note) {
     "No speech heard" -> getString(R.string.keyboard_note_no_speech)
     MIC_MUTED_NOTE -> getString(R.string.keyboard_note_mic_muted)
     "Speech model unavailable" -> getString(R.string.keyboard_note_model)
-    "Stopped at 1 minute" -> getString(R.string.keyboard_note_minute)
     LOW_MEMORY_NOTE -> getString(R.string.keyboard_note_low_memory)
     else -> note
 }
@@ -300,6 +304,7 @@ class HexKeyboard : InputMethodService() {
         collapsed = opensCollapsed()
         clipKeeper.sync()
         ClipboardHistory.changed = { expiry.post(expire) }
+        DictationHistory.of(this).changed = { main.post { view?.historyChanged() } }
         expireClips()
     }
     override fun onEvaluateFullscreenMode() = false
@@ -655,6 +660,28 @@ class HexKeyboard : InputMethodService() {
         val capitals = DictationLanguage.German !in options.languages
         return options.withFieldHints(FieldWords.extract(text, options.recognitionHints, capitals))
     }
+    /** Never the words of a password field or one that asks not to be remembered (a private browser tab). */
+    private fun keepsDictations() = currentInputEditorInfo?.let { FieldTyping.of(it.inputType, it.imeOptions) }
+        ?.let { !it.secure && it.learns } ?: false
+    /** What was said isn't shown over a password field or on a locked phone. */
+    internal val showsHistory get() = !engine.secure && getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != true
+    /** Every way a kept recording can be transcribed again now: the downloaded models and the person's server. */
+    internal fun retryChoices(): List<Pair<String, SpeechOptions>> {
+        val options = preferences.options(null).copy(translate = false, fastEnglish = false)
+        val models = ModelStore.localModels.filter { it.key == ModelStore.small || it.key.installed(this) != null }
+            .map { (store, name) -> name to options.copy(model = store) }
+        val faster = if (options.spoken == DictationLanguage.English && ModelStore.english.installed(this) != null)
+            listOf(FASTER_NAME to options.copy(fastEnglish = true, candidates = emptyList())) else emptyList()
+        val server = ly.anoma.hex.ServerSettingsStore.active(this)?.let { listOf(SERVER_NAME to options.copy(server = it)) }.orEmpty()
+        return server + models + faster
+    }
+    internal fun retry(id: String, options: SpeechOptions) = capture.retry(id, options)
+    internal fun retrying(id: String) = capture.retrying(id)
+    internal fun stopRetry(id: String) = capture.stopRetry(id)
+    internal fun copyText(text: String) {
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(hexClip(getString(R.string.app_name), text))
+    }
+
     internal fun beginSpeech(): Boolean {
         if (engine.secure || currentInputConnection == null || !capture.canStart ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -662,7 +689,7 @@ class HexKeyboard : InputMethodService() {
             return false
         }
         engine.clearForDictation()
-        capture.start(dictationOptions(), field.current)
+        capture.start(dictationOptions(), field.current, keep = keepsDictations())
         nextEnglish = null
         return true
     }
@@ -692,7 +719,7 @@ class HexKeyboard : InputMethodService() {
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
-        capture.start(dictationOptions(), field.current)
+        capture.start(dictationOptions(), field.current, keep = keepsDictations())
         nextEnglish = null
     }
     /** The bar's ✓: finish the dictation, or start one again after a blocked or failed start. */
@@ -746,7 +773,7 @@ class HexKeyboard : InputMethodService() {
             voice.status(phase, spoken ?: barText(phase))
             if (voice.collapsed) return
             // A failed dictation says so for a moment before the keyboard comes back, unless its text
-            // already went back: the 1-minute stop inserts and then adds that note.
+            // already went back: a stop by itself inserts and then adds that note.
             if (spoken != null && phase == SpeechPhase.Idle && !left) {
                 voice.removeCallbacks(pendingLeave)
                 voice.postDelayed(pendingLeave, VOICE_NOTE_MS)
@@ -767,6 +794,8 @@ class HexKeyboard : InputMethodService() {
     })
     private fun showLevel(level: Float) {
         bar?.setLevel(level); view?.setLevel(level)
+        val time = clock(capture.seconds)
+        bar?.setClock(time); view?.setClock(time)
     }
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden, or
      * dropped when that field is gone. */
@@ -936,7 +965,7 @@ class HexKeyboard : InputMethodService() {
         clipKeeper.stop()
         ClipboardHistory.changed = null; expiry.removeCallbacks(expire); awaitExpiry(false)
         bar?.removeCallbacks(pendingLeave)
-        view?.cancelGestures(); view = null; bar = null; engine.surface = null; capture.close(); super.onDestroy()
+        view?.cancelGestures(); view = null; bar = null; engine.surface = null; DictationHistory.of(this).changed = null; capture.close(); super.onDestroy()
     }
 
     private companion object {

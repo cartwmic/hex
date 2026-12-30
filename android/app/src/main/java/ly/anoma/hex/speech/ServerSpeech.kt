@@ -73,7 +73,8 @@ internal class ServerSpeech(private val context: Context) {
             connection.instanceFollowRedirects = false
             connection.useCaches = false
             connection.connectTimeout = 15000
-            connection.readTimeout = 120000
+            // A slow server gets as long as the audio lasts on top.
+            connection.readTimeout = 120000 + count / 16
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")

@@ -17,7 +17,6 @@
     <string name="keyboard_note_no_speech">Keine Sprache gehört</string>
     <string name="keyboard_note_mic_muted">Das Telefon hat das Mikrofon stummgeschaltet. Prüfe seine Modi und den Mikrofonzugriff</string>
     <string name="keyboard_note_model">Sprachmodell nicht verfügbar</string>
-    <string name="keyboard_note_minute">Nach 1 Minute gestoppt</string>
     <string name="keyboard_note_swipe">Wischen zum Schreiben ist für %1$s noch nicht verfügbar</string>
     <string name="keyboard_note_dismiss">Schließen</string>
     <string name="keyboard_note_learned">„%1$s“ zu deinem Wörterbuch hinzugefügt. Tippe zum Entfernen</string>

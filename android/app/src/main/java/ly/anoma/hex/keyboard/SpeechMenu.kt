@@ -22,11 +22,13 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         Home(R.string.keyboard_menu), Style(R.string.keyboard_menu_style), Language(R.string.keyboard_menu_language),
         NextDictation(R.string.keyboard_menu_next_dictation), Feedback(R.string.keyboard_menu_feedback),
         Accents(R.string.keyboard_menu_accents), Clipboard(R.string.keyboard_menu_clipboard),
+        History(R.string.dictation_history),
     }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
     private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
+    private val history by lazy { HistoryPage(context, body, ime, insert = { close(); ime.pasteCopied(it) }, redraw = { show(Page.History) }) }
     private var direct = false
     private val prefs get() = ime.preferences
     init { addView(body); isFillViewport = true }
@@ -51,17 +53,24 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
         return s(R.string.keyboard_menu_automatic) + if (choices) " · " + among.joinToString(s(R.string.language_list_separator)) { it.label } else ""
     }
     /** More characters came from a key, so going back leaves the menu. */
-    fun back() { if (page == Page.Home || page == Page.Accents || page == Page.Clipboard && direct) close() else home() }
+    fun back() { if (page == Page.Home || page == Page.Accents || (page == Page.Clipboard || page == Page.History) && direct) close() else home() }
     fun clipboardPage(direct: Boolean) {
         this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
     }
 
+    fun historyPage(direct: Boolean) { this.direct = direct; history.reset(); show(Page.History) }
+    fun historyChanged() { if (page == Page.History) show(Page.History) }
+    /** The menu went: a recording playing from its history stops. */
+    fun closed() { if (page == Page.History) history.stop() }
+
     private fun show(next: Page) {
+        if (page == Page.History && next != Page.History) history.stop()
         // The Clipboard page redraws in place after a hold, Pin or Clear: it keeps its scroll.
-        val again = next == Page.Clipboard && page == Page.Clipboard
+        val again = (next == Page.Clipboard || next == Page.History) && page == next
         page = next; title(s(next.title)); body.removeAllViews(); if (!again) scrollTo(0, 0)
         when (next) {
             Page.Home -> {
+                if (ime.showsHistory) row(s(R.string.dictation_history), s(R.string.keyboard_menu_arrow)) { historyPage(direct = false) }
                 // Labs › Keyboard › Clipboard history; never in a password field.
                 if (ime.feedback.clipboardHistory && !ime.engine.secure)
                     row(s(R.string.keyboard_menu_clipboard), s(R.string.keyboard_menu_arrow)) { clipboardPage(direct = false) }
@@ -118,6 +127,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
                 }
             }
             Page.Accents -> Unit
+            Page.History -> if (ime.showsHistory) history.fill()
             Page.Clipboard -> if (!ime.engine.secure) {
                 row(s(R.string.keyboard_tool_paste), "") { close(); ime.pasteClipboard() }
                 if (ime.feedback.clipboardHistory) clipboard.fill()

@@ -147,7 +147,7 @@ internal object SpeechModel {
         val decoded = transcribe(engineFor(options), pcm, count, { abandoned == job },
             english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
             standard = { audio, n -> decodeStandard(app, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
-                whisperPrompt(options.recognitionHints), job) })
+                whisperPrompt(options.recognitionHints), job, options.model) })
         val ended = System.nanoTime()
         val started = if (decodeAt != 0L) decodeAt else ended
         val processor = cpuMs().let { if (it < 0 || decodeCpu < 0) -1L else it - decodeCpu }
@@ -196,9 +196,10 @@ internal object SpeechModel {
         return model.index(word) >= 0 && (model.capitals?.percent(word) ?: -1) < 0 && model.spellings?.of(word) == null
     }
 
-    private tailrec fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long): String? {
+    private tailrec fun decodeStandard(app: Context, pcm: ShortArray, count: Int, language: String, translate: Boolean, prompt: String?, job: Long,
+                                       requested: ModelStore? = null): String? {
         val version = Whisper.selection(false)
-        val model = load(app, translate = translate)
+        val model = load(app, requested, translate)
         ensurePool()
         decodeStarts()
         // whisper.cpp's timings belong to this decode only once one ran; with no model they are an earlier one's.
@@ -206,9 +207,9 @@ internal object SpeechModel {
         var bytes = if (handle != 0L) Whisper.decode(handle, model == ModelStore.small, pcm, count, threads, language, translate, prompt, job,
             if (translate) -1L else version) else null
         if (!translate && abandoned != job && version != Whisper.selection(false))
-            return decodeStandard(app, pcm, count, language, translate, prompt, job)
+            return decodeStandard(app, pcm, count, language, translate, prompt, job, requested)
         // Keep a verified download after a transient decode failure. Retry once with the smaller model.
-        if (bytes == null && model != null && abandoned != job) {
+        if (bytes == null && model != null && requested == null && abandoned != job) {
             unload()
             val fallback = if (model == ModelStore.small) {
                 open(app, null)

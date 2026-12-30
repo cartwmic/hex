@@ -124,11 +124,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             true
         }
     }
+    private val dictations = toolButton(R.drawable.ic_history, R.string.dictation_history) { if (ime.showsHistory) host.openHistory() }
     // Undo dictation, in the slots' place after a dictation (iPhone Hex's chip).
     private val undoChip = TextView(context)
     private val undoBox = FrameLayout(context)
     private var undoing = false
-    /** The hint line holds a dictation's note ("No speech heard", "Stopped at 1 minute"), not the idle hint. */
+    /** The hint line holds a dictation's note ("No speech heard"), not the idle hint. */
     private var noting = false
     // A dismissible line in the hint's place (Hex Preview's update): it goes for this field once typing starts.
     private val noticeRow = LinearLayout(context)
@@ -144,6 +145,11 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
 
     private val well = FrameLayout(context)
     private val scope = DotScopeView(context)
+    /** How long the dictation has recorded. TalkBack isn't told: it would talk into the recording every second. */
+    private val time = TextView(context).apply {
+        useInter(500); setTextColor(ink); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f); gravity = Gravity.CENTER
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; maxLines = 1
+    }
     private val destination = TextView(context).apply {
         text = context.getString(R.string.fold_server_active)
         setTextColor(ink)
@@ -291,13 +297,15 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         listOf(clipCopy, clipPaste).forEach { clipKeysRow.addView(it, LinearLayout.LayoutParams(dp(36), -1)) }
         clipKeysRow.addView(thumb, LinearLayout.LayoutParams(dp(44), -1))
         clipKeysRow.addView(clipHistory, LinearLayout.LayoutParams(dp(44), -1))
+        clipKeysRow.addView(dictations, LinearLayout.LayoutParams(dp(40), -1))
         clipKeysRow.visibility = GONE
         idleRow.addView(clipKeysRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, -1))
         addView(idleRow, LayoutParams(-1, -1))
 
         well.background = shape(color(R.color.sheet), pill / 2f)
         well.clipToOutline = true
-        well.addView(scope, LayoutParams(-1, -1).apply { marginStart = dp(10); marginEnd = dp(10) })
+        well.addView(scope, LayoutParams(-1, -1).apply { marginStart = dp(62); marginEnd = dp(10) })
+        well.addView(time, LayoutParams(dp(58), -1, Gravity.START))
         // TalkBack says "Recording" as the bar appears and "Transcribing" when it changes (a live region:
         // a pane title would stay behind as the keyboard window's name).
         well.addView(destination, LayoutParams(-1, -1))
@@ -506,7 +514,9 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         // Reserve a full slot for each suggestion before adding duplicate clipboard shortcuts.
         val fixed = side * 2 + hexWidth + dp(44 * 2 + 40 + if (swap) 40 else 0)
         val room = dp(resources.configuration.screenWidthDp) - fixed
-        val shortcutsFit = !show || room >= dp(36 * 2 + 56 * Suggestion.SLOTS)
+        val history = !choosing && historyKeyFits(show, (room / density).toInt())
+        dictations.visibility = if (history && !ime.engine.secure) VISIBLE else GONE
+        val shortcutsFit = !show || room - (if (history) dp(40) else 0) >= dp(36 * 2 + 56 * Suggestion.SLOTS)
         val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact && shortcutsFit,
             free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
             secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
@@ -518,7 +528,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         clipPaste.visibility = if (ClipKey.Paste in clipKeys) VISIBLE else GONE
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
-        // A note that came with text ("Stopped at 1 minute") shares the line with Undo, which then takes only its width,
+        // A note that came with text (low memory) shares the line with Undo, which then takes only its width,
         // and the menu key shrinks to ⋯ as it does beside suggestions, so the note isn't cut short.
         val shared = undo && spoken
         (undoBox.layoutParams as LinearLayout.LayoutParams).apply {
@@ -601,11 +611,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         // Set just after the bar shows, so the live region announces it.
         val state = context.getString(if (processing) R.string.keyboard_transcribing else R.string.keyboard_recording)
         if (idle) scope.contentDescription = null else scope.postDelayed({ if (!this.idle) scope.contentDescription = state }, 200)
-        if (idle || phase == SpeechPhase.Opening) scope.clear()
+        if (idle || phase == SpeechPhase.Opening) { scope.clear(); time.text = "" }
     }
     /** Before [status]: this phase's hint and whether it is idle, so the caller can close the menu first. */
     fun prepare(phase: SpeechPhase, hint: String) { this.hint = hint; idle = phase == SpeechPhase.Idle }
     fun setLevel(value: Float) = scope.push(value)
+    fun setClock(value: String) { if (time.text.toString() != value) time.text = value }
 
     /** Idle: suggestions and the Hex mark. Dictating: the mark is ✓ and the well grows out of it, leftwards (or
      * rightwards with the Hex key on the left). */

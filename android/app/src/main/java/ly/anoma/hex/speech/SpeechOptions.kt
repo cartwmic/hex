@@ -154,7 +154,9 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    /** Labs › Dictation › Words in the field: terms read from the field as this dictation
                                     * started ([FieldWords]), hints for it alone and never forced spellings. */
                                    val fieldHints: List<String> = emptyList(),
-                                   val server: ly.anoma.hex.ServerDestination? = null) {
+                                   val server: ly.anoma.hex.ServerDestination? = null,
+                                   /** The model a retry from the history asks for; null for the one chosen in Settings. */
+                                   val model: ModelStore? = null) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -303,6 +305,10 @@ internal class SpeechPreferences(private val context: Context) {
     var fieldWords: Boolean
         get() = prefs.getBoolean("fieldWords", false)
         set(value) { prefs.edit().putBoolean("fieldWords", value).apply() }
+    /** Keep each dictation's recording and words on the phone (DictationHistory). */
+    var history: Boolean
+        get() = prefs.getBoolean("history", true)
+        set(value) { prefs.edit().putBoolean("history", value).apply() }
     var localModel: ModelStore
         get() {
             val file = prefs.getString("localModel", null)

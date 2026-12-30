@@ -31,6 +31,7 @@ internal class VoiceBarView(context: Context, private val tap: () -> Unit, priva
     private val pill = px(KeyboardMetrics.PILL)
     private val scope = DotScopeView(context)
     private val statusText = TextView(context)
+    private val time = TextView(context)
     private val check = ImageView(context)
     private val spinner = ProgressBar(context, null, 0, android.R.style.Widget_Material_ProgressBar_Small)
     private val cancelKey = FrameLayout(context).apply {
@@ -82,6 +83,11 @@ internal class VoiceBarView(context: Context, private val tap: () -> Unit, priva
             clipToOutline = true
         }
         well.addView(statusText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        time.apply {
+            useInter(500); setTextColor(ink); textSize = 13f; includeFontPadding = false; gravity = Gravity.CENTER_VERTICAL
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO; visibility = GONE; setPadding(0, 0, dp(6), 0)
+        }
+        well.addView(time, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         well.addView(scope, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) })
         addView(cancelKey, LayoutParams(dp(40), pill))
         addView(well, LayoutParams(0, pill, 1f).apply { marginStart = dp(8); marginEnd = dp(8) })
@@ -96,6 +102,8 @@ internal class VoiceBarView(context: Context, private val tap: () -> Unit, priva
         statusText.contentDescription = message
         val recording = phase == SpeechPhase.Opening || phase == SpeechPhase.Listening
         scope.visibility = if (recording) VISIBLE else GONE
+        time.visibility = scope.visibility
+        if (phase != SpeechPhase.Listening) time.text = ""
         if (!recording) scope.clear()
         check.visibility = if (phase == SpeechPhase.Transcribing) GONE else VISIBLE
         // The collapsed bar starts nothing by itself: idle, its key is the Hex key that starts a dictation.
@@ -109,6 +117,7 @@ internal class VoiceBarView(context: Context, private val tap: () -> Unit, priva
     }
 
     fun setLevel(value: Float) = scope.push(value)
+    fun setClock(value: String) { if (time.text.toString() != value) time.text = value }
 
     private fun icon(res: Int) = ImageView(context).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(ink) }
     private fun shape(fill: Int, radius: Float) = GradientDrawable().apply { setColor(context.getColor(fill)); cornerRadius = radius }

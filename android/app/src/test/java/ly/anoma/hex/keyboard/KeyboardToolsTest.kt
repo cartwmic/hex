@@ -102,4 +102,10 @@ class KeyboardToolsTest {
         assertTrue(StripTool.Clipboard !in tools(history = false))
         assertEquals(emptyList<StripTool>(), tools(history = true, secure = true))
     }
+
+    @Test fun historyKeyLeavesRoomForWords() {
+        assertTrue(historyKeyFits(suggesting = false, room = 100))
+        assertFalse(historyKeyFits(suggesting = true, room = 200))
+        assertTrue(historyKeyFits(suggesting = true, room = 208))
+    }
 }

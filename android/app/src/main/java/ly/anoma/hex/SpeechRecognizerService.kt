@@ -58,8 +58,8 @@ internal object SpeechRecognizerLab {
 
 /**
  * Android's speech recognizer service: an app (a voice assistant, the companion app of a headset or smart glasses)
- * calls `startListening` and Hex records with the keyboard's dictation (the same language, style, models, custom words
- * and 1-minute stop), through a connected Bluetooth headset when there is one, as every dictation does. The recording
+ * calls `startListening` and Hex records with the keyboard's dictation (the same language, style, models, custom words),
+ * for at most a minute, through a connected Bluetooth headset when there is one, as every dictation does. The recording
  * stops when the app calls `stopListening`, or by itself once the speech has ended ([SpeechEnd]); the text goes back as
  * the one result. It has no window, so it runs as the app that called it does, the screen off included; the
  * microphone is opened for that app ([ContextParams.Builder.setNextAttributionSource]), so Android's microphone rules
@@ -97,7 +97,7 @@ class HexRecognitionService : RecognitionService() {
                     createContext(ContextParams.Builder().setNextAttributionSource(callback.callingAttributionSource).build())
                 }.getOrNull()
                 capture.start(speech.options(null), end = SpeechEnd(SpeechRecognizerLab.quietMs(asked), SpeechRecognizerLab.WAIT_MS),
-                    audio = audio)
+                    audio = audio, keep = false)
             }
         }
     }
