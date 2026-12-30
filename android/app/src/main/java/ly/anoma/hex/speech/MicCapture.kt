@@ -89,6 +89,11 @@ internal class Silenced(private val rate: Int = 16_000) {
     }
 }
 
+private fun ShortArray.any(from: Int, to: Int): Boolean {
+    for (i in from until to) if (this[i].toInt() != 0) return true
+    return false
+}
+
 internal const val FAILED_NOTE = "Couldn’t transcribe. Try again."
 /** In the history, for a dictation the person discarded: its words can still be had. */
 internal const val DISCARDED_NOTE = "Discarded"
@@ -96,7 +101,7 @@ internal const val PART_NOTE = "Part of this couldn’t be transcribed"
 internal const val STORAGE_NOTE = "Stopped: the phone’s storage is full"
 internal const val SERVER_NAME = "My server"
 internal const val FASTER_NAME = "Faster English"
-/** A microphone left on: this long without speech ends a dictation as ✓ does. */
+/** A microphone left on without Android's notice: this long without speech ends a dictation as ✓ does. */
 private const val IDLE_MS = 300_000
 private const val RECOGNIZER_MS = 60_000
 
@@ -156,7 +161,7 @@ internal class MicCapture(
         var heard: String? = null
         var done = false
     }
-    private class Ticket(val options: SpeechOptions, val field: Int, val end: SpeechEnd?, val audio: Context?, val keep: Boolean) {
+    private class Ticket(val options: SpeechOptions, @Volatile var field: Int, val end: SpeechEnd?, val audio: Context?, val keep: Boolean) {
         /** Where the samples go: the history's file, or memory for a dictation that isn't kept. */
         @Volatile var recording: Recording? = null
         /** The history's entry until the dictation's outcome is written to it ([settle]). */
@@ -245,10 +250,15 @@ internal class MicCapture(
         }
     }
 
-    /** ✓, a hold's release, or the keyboard hiding with its field still there: the microphone stops now and what
-     * was heard is transcribed. */
-    fun finish() {
+    /** The recording goes on when the keyboard goes away ([recordingGoesOn]). */
+    val goesOn get() = active != null && recordingGoesOn(place, RecordingNotice.shown)
+
+    /** ✓, a hold's release, the notice's Stop, or the keyboard hiding with its field still there: the microphone stops
+     * now and what was heard is transcribed. [field]: the field ✓ was tapped in, which may be another one than the
+     * recording began in when it went on through a locked screen or another app; the text goes in there. */
+    fun finish(field: Int? = null) {
         val ticket = active ?: return
+        if (field != null && !ticket.finish) { ticket.field = field; ticket.left = false }
         if (ticket.tickAt == 0L) ticket.tickAt = System.nanoTime()
         ticket.finish = true
         publish(SpeechPhase.Transcribing)
@@ -269,11 +279,20 @@ internal class MicCapture(
         } else cancel(sound = true)
     }
 
-    /** The keyboard's field went away: a recording stops as with ✓ and is still transcribed, and nothing of it is shown
-     * in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it. */
+    /** The keyboard's field went away: a recording that can't go on ([goesOn]) stops as with ✓ and is still transcribed,
+     * and nothing of it is shown in the next field; [insert] gets each text with its old field number, so the keyboard keeps it rather than type it. */
     fun leave() {
         queue.forEach { it.left = true }
-        active?.let { it.left = true; finish() }
+        active?.let { it.left = true; if (!goesOn) finish() }
+    }
+
+    private var retiring = false
+    /** The keyboard's service ends (another keyboard was chosen): what was said is still transcribed, into the history. */
+    fun retire() {
+        if (phase == SpeechPhase.Idle) { close(); return }
+        retiring = true
+        active?.left = true
+        finish()
     }
 
     /** Nothing recording or transcribing goes in: Next keyboard, Home or the Quick Settings sheet closing. A decode in progress stops too, or the next dictation's load and decode would wait for it. */
@@ -392,7 +411,13 @@ internal class MicCapture(
 
     private fun publish(value: SpeechPhase, note: String? = null) {
         phase = value
+        if (place == DictationPlace.Keyboard) when (value) {
+            SpeechPhase.Idle -> RecordingNotice.end(context, this)
+            SpeechPhase.Transcribing -> RecordingNotice.show(context, this, NoticeState.Writing) {}
+            else -> RecordingNotice.show(context, this, NoticeState.Recording) { finish() }
+        }
         update(value, note)
+        if (retiring && value == SpeechPhase.Idle) { retiring = false; close() }
     }
 
     /** A dictation ends: recording stopped with nothing to transcribe, or its text is ready. */
@@ -584,6 +609,8 @@ internal class MicCapture(
         val silence = Silenced(rate)
         var silenced = false
         var spoke = false
+        var zeros = 0
+        var muted = false
         try {
             check(record.state == AudioRecord.STATE_INITIALIZED)
             if (!ticket.cancelled && !ticket.finish) {
@@ -634,10 +661,17 @@ internal class MicCapture(
                 }
                 emptyReads = 0
                 // The start sound and START_GUARD_EXTRA_MS after it are silence to Whisper (0 with the lab off).
-                val muted = startMuteSamples(ticket.startPending, ticket.muteEndsAt, recordingStarted, rate)
-                if (count < muted) pcm.fill(0, 0, minOf(n, muted - count))
-                val heardFrom = maxOf(0, muted - count)
+                val head = startMuteSamples(ticket.startPending, ticket.muteEndsAt, recordingStarted, rate)
+                if (count < head) pcm.fill(0, 0, minOf(n, head - count))
+                val heardFrom = maxOf(0, head - count)
                 if (heardFrom < n && silence.block(pcm, heardFrom, n)) silenced = true
+                // Later silencing (a call, Android's microphone switch) passes, so it is said in the notice, not an end.
+                zeros = if (pcm.any(0, n)) 0 else minOf(zeros + n, rate)
+                if (muted != (zeros >= rate)) {
+                    muted = !muted
+                    val now = muted
+                    if (place == DictationPlace.Keyboard) main.post { if (active === ticket && !ticket.finish) RecordingNotice.muted(context, this, now) }
+                }
                 val rms = rms(pcm, 0, n)
                 try { recording!!.append(pcm, n) } catch (_: java.io.IOException) { note = STORAGE_NOTE; break }
                 catch (_: OutOfMemoryError) { note = STORAGE_NOTE; break }
@@ -647,7 +681,8 @@ internal class MicCapture(
                 val cut = pieces.block(count, n, rms)
                 count += n
                 if (cut != null) piece(ticket, from, cut)
-                if (count - lastVoiced >= rate * (IDLE_MS / 1000)) break
+                // With the notice up only the person ends it: a long think is no end.
+                if (count - lastVoiced >= rate * (IDLE_MS / 1000) && !recordingGoesOn(place, RecordingNotice.shown)) break
                 val end = ticket.end
                 if (end != null) {
                     if (!spoke && edges.first >= 0) {

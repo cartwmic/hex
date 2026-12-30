@@ -53,6 +53,8 @@ import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.FieldWords
 import ly.anoma.hex.speech.MicCapture
+import ly.anoma.hex.speech.RecordingNotice
+import ly.anoma.hex.noticeSettings
 import ly.anoma.hex.speech.ModelStore
 import ly.anoma.hex.speech.DictationHistory
 import ly.anoma.hex.speech.FASTER_NAME
@@ -486,6 +488,7 @@ class HexKeyboard : InputMethodService() {
         viewing = true
         watchClipboard()
         offerKept()
+        offerRecordingLock()
     }
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
                                    candidatesStart: Int, candidatesEnd: Int) {
@@ -699,7 +702,9 @@ class HexKeyboard : InputMethodService() {
         SpeechPhase.Opening, SpeechPhase.Listening -> finishSpeech()
     }
     internal fun finishSpeech() {
-        if (capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening) capture.finish()
+        if (capture.phase != SpeechPhase.Listening && capture.phase != SpeechPhase.Opening) return
+        // ✓ in this field asks for the text here, also when the recording went on from another one.
+        capture.finish(field.current.takeIf { inField && currentInputConnection != null && !engine.secure })
     }
     internal fun cancelSpeech() = capture.cancelLatest()
 
@@ -716,6 +721,10 @@ class HexKeyboard : InputMethodService() {
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 getString(R.string.keyboard_hint_microphone)
             else -> null
+        }
+        if (capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening) {
+            // Still recording from before the screen locked or the app changed.
+            voice.status(capture.phase, barText(capture.phase)); return
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
@@ -765,6 +774,7 @@ class HexKeyboard : InputMethodService() {
     internal val usingServer get() = capture.usingServer
 
     private fun showStatus(phase: SpeechPhase, note: String?) {
+        if (gone) return
         // Hands-free dictation can outlast the display timeout; a hidden IME would cancel it.
         window?.window.keepAwake(phase)
         val spoken = speechNote(note)
@@ -793,6 +803,7 @@ class HexKeyboard : InputMethodService() {
         }
     })
     private fun showLevel(level: Float) {
+        if (gone) return
         bar?.setLevel(level); view?.setLevel(level)
         val time = clock(capture.seconds)
         bar?.setClock(time); view?.setClock(time)
@@ -800,6 +811,7 @@ class HexKeyboard : InputMethodService() {
     /** A dictation's text, for the field it was spoken in ([spokenIn]): typed there even with the keyboard hidden, or
      * dropped when that field is gone. */
     private fun commitSpeech(text: String, heard: String, options: SpeechOptions, spokenIn: Int) {
+        if (gone) return
         if (field.takes(spokenIn, currentInputConnection != null, engine.secure)) insertSpoken(text, heard, options)
         else keep(text, heard, options, field.appOf(spokenIn))
         leaveVoiceOnly()
@@ -830,6 +842,14 @@ class HexKeyboard : InputMethodService() {
         main.removeCallbacks(forgetKept)
         main.postDelayed(forgetKept, KEPT_MS)
         offerKept()
+    }
+    /** Said once, in the next field after a recording ended because the keyboard went away without Hex's notice allowed. */
+    private fun offerRecordingLock() {
+        if (engine.secure || capture.phase != SpeechPhase.Idle || view?.shownNotice != null || !preferences.recordingLockOffered) return
+        preferences.recordingLockSaid()
+        if (RecordingNotice.allowed(this)) return
+        view?.notice(StripNotice(getString(R.string.recording_lock_offer), getString(R.string.keyboard_note_dismiss),
+            tap = { startActivity(noticeSettings(this)) }, dismiss = {}))
     }
     private fun offerable(waiting: Kept) = !waiting.offered && isInputViewShown && currentInputConnection != null &&
         DictationField.offersKept(waiting.app, currentInputEditorInfo?.packageName, engine.secure)
@@ -868,7 +888,9 @@ class HexKeyboard : InputMethodService() {
         // The chord's Space may lift elsewhere: a later plain Space must neither be swallowed nor finish a dictation.
         shortcutDown = false; shortcutHolds = false
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
-        if (fieldGone) capture.leave() else finishSpeech()
+        val recording = capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening
+        if (fieldGone) capture.leave() else if (!capture.goesOn) finishSpeech()
+        if (recording && !RecordingNotice.allowed(this)) preferences.offerRecordingLock()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }
     }
     // Labs › Keyboard › Emoji search: Back while it is open leaves the search and the panel for the letters, typing into
@@ -957,7 +979,10 @@ class HexKeyboard : InputMethodService() {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_RUNNING_LOW) SpeechModel.releaseSoon()
     }
+    /** This service has ended; a dictation it began may still be written into the history. */
+    private var gone = false
     override fun onDestroy() {
+        gone = true
         dropKept()
         getSharedPreferences("typing", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.unregisterContentObserver(dictionaryChanged); words.shutdownNow()
@@ -965,7 +990,7 @@ class HexKeyboard : InputMethodService() {
         clipKeeper.stop()
         ClipboardHistory.changed = null; expiry.removeCallbacks(expire); awaitExpiry(false)
         bar?.removeCallbacks(pendingLeave)
-        view?.cancelGestures(); view = null; bar = null; engine.surface = null; DictationHistory.of(this).changed = null; capture.close(); super.onDestroy()
+        view?.cancelGestures(); view = null; bar = null; engine.surface = null; DictationHistory.of(this).changed = null; capture.retire(); super.onDestroy()
     }
 
     private companion object {

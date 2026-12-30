@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -174,6 +175,11 @@ class MainActivity : ComponentActivity() {
     }
     override fun onResume() {
         super.onResume(); refresh(); Updates.appOpened(this)
+        // Once, after setup: the notice a recording needs to go on with the screen locked (RecordingNotice).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && setup.ready && page == 3 && !prefs.getBoolean("notice_asked", false)) {
+            prefs.edit().putBoolean("notice_asked", true).apply()
+            if (!RecordingNotice.allowed(this)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         // Labs › Pick the English model for this phone acts here, on a Hex screen, never from the keyboard.
         ModelChoiceStore(this).opened()
     }

@@ -1,0 +1,13 @@
+<resources>
+    <string name="recording_channel">Recording</string>
+    <string name="recording_title">Recording</string>
+    <string name="recording_goes_on">Goes on while the screen is locked or another app is open.</string>
+    <string name="recording_muted">The phone has muted the microphone. Nothing is recorded until it returns.</string>
+    <string name="recording_writing">Writing your dictation</string>
+    <string name="recording_writing_detail">The recording has ended. The words go into Dictation history.</string>
+    <string name="recording_stop">Stop</string>
+    <string name="recording_lock">Record with the screen locked</string>
+    <string name="recording_lock_on">On. Android shows a notice with Stop the whole time.</string>
+    <string name="recording_lock_off">Off. Tap to allow Hex Fold’s notice. Without it, a recording ends when the keyboard closes.</string>
+    <string name="recording_lock_offer">Recording ended. Tap to let it go on next time</string>
+</resources>

@@ -309,6 +309,11 @@ internal class SpeechPreferences(private val context: Context) {
     var history: Boolean
         get() = prefs.getBoolean("history", true)
         set(value) { prefs.edit().putBoolean("history", value).apply() }
+
+    /** Whether the keyboard has yet to say, once, how a recording can go on with the screen locked. */
+    val recordingLockOffered get() = prefs.getInt("recording_lock", 0) == 1
+    fun offerRecordingLock() { if (prefs.getInt("recording_lock", 0) == 0) prefs.edit().putInt("recording_lock", 1).apply() }
+    fun recordingLockSaid() = prefs.edit().putInt("recording_lock", 2).apply()
     var localModel: ModelStore
         get() {
             val file = prefs.getString("localModel", null)

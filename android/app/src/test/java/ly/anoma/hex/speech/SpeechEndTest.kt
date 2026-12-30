@@ -44,4 +44,11 @@ class SpeechEndTest {
         // Two loud blocks are under SPEECH_MIN_MS, so the wait still decides.
         assertTrue(endsAt(SpeechEnd(1_500, 8_000), voiced = 2, startQuiet = 10) == 8 * 16_000)
     }
+
+    @Test fun onlyAKeyboardRecordingWithItsNoticeUpGoesOnUnseen() {
+        for (place in DictationPlace.entries) {
+            assertFalse(recordingGoesOn(place, noticeShown = false))
+            assertTrue(recordingGoesOn(place, noticeShown = true) == (place == DictationPlace.Keyboard))
+        }
+    }
 }

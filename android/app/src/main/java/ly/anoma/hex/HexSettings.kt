@@ -412,7 +412,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             if (line != null) { Rule(); Entry(line, action = { open(Page.Labs) }, titleLines = 3) }
                         }
                         ServerSettings()
-                        Card { Entry(stringResource(R.string.dictation_history), action = { open(Page.History) }) }
+                        Card {
+                            Entry(stringResource(R.string.dictation_history), action = { open(Page.History) })
+                            Rule(); RecordingLock()
+                        }
                         Card {
                             Entry(stringResource(R.string.settings_style), value = stringResource(style.label), action = { open(Page.Styles) })
                             Rule(); Toggle(stringResource(R.string.dictation_lowercase), stringResource(R.string.dictation_lowercase_detail),

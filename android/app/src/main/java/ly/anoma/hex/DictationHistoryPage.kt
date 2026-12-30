@@ -1,5 +1,8 @@
 package ly.anoma.hex
 
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -7,10 +10,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import ly.anoma.hex.speech.DictationHistory
+import ly.anoma.hex.speech.RecordingNotice
 import ly.anoma.hex.speech.SpeechPreferences
+
+/** Android's own page for Hex's notices. */
+internal fun noticeSettings(context: Context) = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+/** Settings › Dictation: whether a recording goes on with the screen locked, which needs Hex's notice allowed. */
+@Composable internal fun RecordingLock() {
+    val context = LocalContext.current
+    // Read again on the way back from Android's page.
+    val on = remember(LocalWindowInfo.current.isWindowFocused) { RecordingNotice.allowed(context) }
+    Entry(stringResource(R.string.recording_lock), stringResource(if (on) R.string.recording_lock_on else R.string.recording_lock_off),
+        noteLines = Int.MAX_VALUE, action = { context.startActivity(noticeSettings(context)) })
+}
 
 /** Settings › Dictation › Dictation history: the switch, the space used and one button to delete everything. The
  * dictations themselves are in the keyboard, where they are inserted. */
