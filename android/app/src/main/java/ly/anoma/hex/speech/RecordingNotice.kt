@@ -91,9 +91,11 @@ internal object RecordingNotice {
     }
 
     private fun build(context: Context): Notification {
-        // Quiet: it neither sounds nor drops down over the app, for every dictation has it.
+        // Without sound, vibration or a drop over the app, for every dictation has it. Not a "low" channel: Android folds
+        // those to an icon under other apps' notices, and Stop would be a step further away.
         manager(context)?.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.recording_channel),
-            NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
+            NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null); enableVibration(false); enableLights(false)
+            setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
         fun tap(action: String?) = PendingIntent.getService(context, if (action == null) 0 else 1,
             Intent(context, RecordingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
         val writing = state == NoticeState.Writing
