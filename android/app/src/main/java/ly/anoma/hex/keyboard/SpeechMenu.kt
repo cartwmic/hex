@@ -27,7 +27,8 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var page = Page.Home
     /** Labs › Keyboard › Clipboard history's page; [direct]: opened from the strip's tool, so going back leaves the menu. */
-    private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) })
+    private val clipboard = ClipboardPage(context, body, paste = { close(); ime.pasteCopied(it) }, redraw = { show(Page.Clipboard) },
+        deleteAll = { ime.feedback.clipboardDeleteAll })
     private val history by lazy { HistoryPage(context, body, ime, insert = { close(); ime.pasteCopied(it) }, redraw = { show(Page.History) }) }
     private var direct = false
     private val prefs get() = ime.preferences
@@ -55,7 +56,7 @@ internal class SpeechMenu(context: Context, private val ime: HexKeyboard,
     /** More characters came from a key, so going back leaves the menu. */
     fun back() { if (page == Page.Home || page == Page.Accents || (page == Page.Clipboard || page == Page.History) && direct) close() else home() }
     fun clipboardPage(direct: Boolean) {
-        this.direct = direct; clipboard.holding = null; clipboard.clearing = false; show(Page.Clipboard)
+        this.direct = direct; clipboard.holding = null; clipboard.clearing = false; clipboard.deletingAll = false; show(Page.Clipboard)
     }
 
     fun historyPage(direct: Boolean) { this.direct = direct; history.reset(); show(Page.History) }

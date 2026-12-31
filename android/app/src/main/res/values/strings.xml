@@ -321,6 +321,10 @@
     <string name="fold_thumb_detail">Use the toolbar to switch back. Each screen remembers its own choice.</string>
     <string name="fold_width">Keyboard width</string>
     <string name="fold_width_dp">%1$d dp</string>
+    <string name="offer_copied_parts">Offer links, emails and codes</string>
+    <string name="offer_copied_parts_detail">With Offer what I just copied on, a verification code, link or email address in the copied text gets its own chip before the whole text. Found on this phone.</string>
+    <string name="clipboard_delete_all">Delete all copied texts</string>
+    <string name="clipboard_delete_all_detail">Adds Delete all to the end of the Clipboard page while a text is pinned. It asks first, then deletes pinned texts too. Clear still leaves them.</string>
     <string name="clipboard_keys">Clipboard keys</string>
     <string name="clipboard_keys_detail">Add Copy and Paste beside the clipboard. Tap the clipboard for the list or hold to paste. Disabled in password fields.</string>
     <string name="password_manager_suggestions">Password manager suggestions</string>

@@ -228,7 +228,7 @@ class HexKeyboard : InputMethodService() {
         if (key?.startsWith(TypingPreferences.VOCABULARY) == true) engine.personalWordsChanged()
         if (key == TypingPreferences.CLIPBOARD_HISTORY) clipKeeper.sync()
         if (key == TypingPreferences.OFFER_COPIED || key == TypingPreferences.CLIPBOARD_HISTORY ||
-            key == TypingPreferences.CLIPBOARD_KEYS) view?.toolsChanged()
+            key == TypingPreferences.OFFER_COPIED_PARTS || key == TypingPreferences.CLIPBOARD_KEYS) view?.toolsChanged()
     }
     // The strip's Paste tool comes and goes with the clipboard (Labs › Keyboard › Keyboard tools): the
     // listener exists only while the lab is on and the input view is shown.
