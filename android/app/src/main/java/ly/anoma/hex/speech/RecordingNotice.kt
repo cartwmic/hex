@@ -17,8 +17,10 @@ import ly.anoma.hex.R
 internal enum class NoticeState { Recording, Muted, Writing }
 
 /** Whether a recording goes on when the keyboard goes away (a locked screen, another app): only while the person can
- * see that it records, so only with Android's notice up. Without it the keyboard going away ends it as ✓ does. */
-internal fun recordingGoesOn(place: DictationPlace, noticeShown: Boolean) = place == DictationPlace.Keyboard && noticeShown
+ * see that it records, so only with Android's notice up, and only when the person started it. Voice only records as it
+ * opens: that one, like one without the notice, ends as ✓ does when the keyboard goes away, unless its bar was tapped. */
+internal fun recordingGoesOn(place: DictationPlace, noticeShown: Boolean, byItself: Boolean) =
+    place == DictationPlace.Keyboard && noticeShown && !byItself
 
 /** Android's notice while the keyboard records and writes, with a Stop button, also on the locked screen. It comes up
  * with the recording, while the keyboard is on screen: Android gives a service the microphone only then, and keeps it

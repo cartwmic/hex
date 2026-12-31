@@ -369,7 +369,7 @@ class HexKeyboard : InputMethodService() {
         val kind = barKind()
         if (kind != null) {
             view = null; engine.surface = null
-            return VoiceBarView(this, ::tapVoice, ::cancelVoiceOnly, collapsed = kind).also { bar = it; left = false }
+            return VoiceBarView(this, ::tapVoice, ::cancelVoiceOnly, collapsed = kind, touched = capture::takeOver).also { bar = it; left = false }
         }
         bar = null
         val compact = hardwareStrip()
@@ -397,7 +397,7 @@ class HexKeyboard : InputMethodService() {
         val voice = bar
         if (voice != null) {
             if (voice.collapsed) { voice.status(capture.phase, barText(capture.phase)); viewing = true; watchClipboard() }
-            else beginVoice()
+            else beginVoice(byItself = true)
         } else {
             // The swapped-in keyboard is shown for the first time: give it what onStartInputView would. Back from the
             // collapsed bar in the same field, a word half-typed before Voice only keeps its suggestions.
@@ -468,7 +468,7 @@ class HexKeyboard : InputMethodService() {
         if (bar != null) {
             // A restart after the bar asked to leave (text inserted, or Android's picker standing in for a
             // switch) keeps it idle instead of recording the same field again.
-            if (VoiceOnly.startsOnShow(restarting, left)) beginVoice()
+            if (VoiceOnly.startsOnShow(restarting, left)) beginVoice(byItself = true)
             else bar?.status(SpeechPhase.Idle, getString(R.string.voice_only_hint))
             viewing = true
             return
@@ -709,8 +709,8 @@ class HexKeyboard : InputMethodService() {
     internal fun cancelSpeech() = capture.cancelLatest()
 
     /** The bar records as it appears, with [beginSpeech]'s guards: a field or microphone that can't dictate
-     * says why in the bar, which keeps its ✕ to go back. */
-    private fun beginVoice() {
+     * says why in the bar, which keeps its ✕ to go back. [byItself]: the bar appeared; nobody tapped it. */
+    private fun beginVoice(byItself: Boolean = false) {
         val voice = bar ?: return
         voice.removeCallbacks(pendingLeave)
         left = false
@@ -728,7 +728,7 @@ class HexKeyboard : InputMethodService() {
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
         engine.clearForDictation()
-        capture.start(dictationOptions(), field.current, keep = keepsDictations())
+        capture.start(dictationOptions(), field.current, keep = keepsDictations(), byItself = byItself)
         nextEnglish = null
     }
     /** The bar's ✓: finish the dictation, or start one again after a blocked or failed start. */
@@ -888,7 +888,7 @@ class HexKeyboard : InputMethodService() {
         // The chord's Space may lift elsewhere: a later plain Space must neither be swallowed nor finish a dictation.
         shortcutDown = false; shortcutHolds = false
         clearInline(); view?.reset(); view?.cancelGestures(); engine.leave(); nextEnglish = null
-        val recording = capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening
+        val recording = (capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening) && !capture.byItself
         if (fieldGone) capture.leave() else if (!capture.goesOn) finishSpeech()
         if (recording && !RecordingNotice.allowed(this)) preferences.offerRecordingLock()
         if (kept?.offered == true) { dropKept(); view?.notice(null) }

@@ -21,9 +21,10 @@ import kotlin.math.roundToInt
  * waveform and round keys are the strip's, so dictating from another keyboard's voice key looks the same:
  * the status and level while it records, ✓ to finish (or to start again), ✕ to go back without it.
  * [collapsed]: Labs › Keyboard › Voice bar from the Hex menu's bar in the full keyboard's place instead. It waits
- * idle with the Hex mark to start, and its first key is Show keyboard, which brings the keys back in the same field. */
+ * idle with the Hex mark to start, and its first key is Show keyboard, which brings the keys back in the same field.
+ * [touched]: a tap on the well, between the two keys. */
 internal class VoiceBarView(context: Context, private val tap: () -> Unit, private val cancel: () -> Unit,
-                            val collapsed: Boolean = false) : LinearLayout(context) {
+                            val collapsed: Boolean = false, touched: (() -> Unit)? = null) : LinearLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
     private fun px(value: Float) = (value * density).roundToInt()
@@ -81,6 +82,7 @@ internal class VoiceBarView(context: Context, private val tap: () -> Unit, priva
             gravity = Gravity.CENTER_VERTICAL
             background = shape(R.color.sheet, pill / 2f)
             clipToOutline = true
+            if (touched != null) setOnClickListener { touched() }
         }
         well.addView(statusText, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         time.apply {

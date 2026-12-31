@@ -47,8 +47,10 @@ class SpeechEndTest {
 
     @Test fun onlyAKeyboardRecordingWithItsNoticeUpGoesOnUnseen() {
         for (place in DictationPlace.entries) {
-            assertFalse(recordingGoesOn(place, noticeShown = false))
-            assertTrue(recordingGoesOn(place, noticeShown = true) == (place == DictationPlace.Keyboard))
+            assertFalse(recordingGoesOn(place, noticeShown = false, byItself = false))
+            assertTrue(recordingGoesOn(place, noticeShown = true, byItself = false) == (place == DictationPlace.Keyboard))
+            // Voice only began it as the keyboard opened, and nobody tapped it.
+            assertFalse(recordingGoesOn(place, noticeShown = true, byItself = true))
         }
     }
 }

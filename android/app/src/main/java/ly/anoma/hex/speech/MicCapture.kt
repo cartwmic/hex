@@ -161,7 +161,9 @@ internal class MicCapture(
         var heard: String? = null
         var done = false
     }
-    private class Ticket(val options: SpeechOptions, @Volatile var field: Int, val end: SpeechEnd?, val audio: Context?, val keep: Boolean) {
+    private class Ticket(val options: SpeechOptions, @Volatile var field: Int, val end: SpeechEnd?, val audio: Context?, val keep: Boolean,
+                         /** It began as the keyboard opened, with no tap on it so far: it has no notice and ends when the keyboard goes away. */
+                         @Volatile var byItself: Boolean = false) {
         /** Where the samples go: the history's file, or memory for a dictation that isn't kept. */
         @Volatile var recording: Recording? = null
         /** The history's entry until the dictation's outcome is written to it ([settle]). */
@@ -226,10 +228,12 @@ internal class MicCapture(
     /** [field]: the keyboard's number for the field it is spoken in, handed back with the text. [end]: the recording
      * also stops by itself once the speech ends (null: only ✓ or [IDLE_MS] without speech end it). [audio]: the context the
      * microphone is opened with, so Android counts it for the app that asked (null: Hex's own). [keep]: whether the
-     * recording and its words may go into the history, false for a field that asks not to be remembered. */
-    fun start(options: SpeechOptions, field: Int = 0, end: SpeechEnd? = null, audio: Context? = null, keep: Boolean = true) {
+     * recording and its words may go into the history, false for a field that asks not to be remembered. [byItself]: it
+     * begins because the keyboard opened, not by a tap. */
+    fun start(options: SpeechOptions, field: Int = 0, end: SpeechEnd? = null, audio: Context? = null, keep: Boolean = true,
+              byItself: Boolean = false) {
         if (active != null) return
-        val ticket = Ticket(options, field, end, audio, keep && SpeechPreferences(context).history)
+        val ticket = Ticket(options, field, end, audio, keep && SpeechPreferences(context).history, byItself)
         DictationSounds.prepare(context)?.let { ticket.sounds = true; ticket.guardMs = it; ticket.startPending = true }
         active = ticket
         publish(SpeechPhase.Opening)
@@ -251,7 +255,15 @@ internal class MicCapture(
     }
 
     /** The recording goes on when the keyboard goes away ([recordingGoesOn]). */
-    val goesOn get() = active != null && recordingGoesOn(place, RecordingNotice.shown)
+    val goesOn get() = active?.let { recordingGoesOn(place, RecordingNotice.shown, it.byItself) } == true
+    /** The recording began as the keyboard opened and wasn't tapped since. */
+    val byItself get() = active?.byItself == true
+    /** A tap on the bar takes over a recording that began [byItself]: from now on it has its notice and goes on. */
+    fun takeOver() {
+        val ticket = active?.takeIf { it.byItself && !it.finish } ?: return
+        ticket.byItself = false
+        publish(phase)
+    }
 
     /** ✓, a hold's release, the notice's Stop, or the keyboard hiding with its field still there: the microphone stops
      * now and what was heard is transcribed. [field]: the field ✓ was tapped in, which may be another one than the
@@ -414,7 +426,7 @@ internal class MicCapture(
         if (place == DictationPlace.Keyboard) when (value) {
             SpeechPhase.Idle -> RecordingNotice.end(context, this)
             SpeechPhase.Transcribing -> RecordingNotice.show(context, this, NoticeState.Writing) {}
-            else -> RecordingNotice.show(context, this, NoticeState.Recording) { finish() }
+            else -> if (!byItself) RecordingNotice.show(context, this, NoticeState.Recording) { finish() }
         }
         update(value, note)
         if (retiring && value == SpeechPhase.Idle) { retiring = false; close() }
@@ -670,7 +682,7 @@ internal class MicCapture(
                 if (muted != (zeros >= rate)) {
                     muted = !muted
                     val now = muted
-                    if (place == DictationPlace.Keyboard) main.post { if (active === ticket && !ticket.finish) RecordingNotice.muted(context, this, now) }
+                    if (place == DictationPlace.Keyboard) main.post { if (active === ticket && !ticket.finish && !ticket.byItself) RecordingNotice.muted(context, this, now) }
                 }
                 val rms = rms(pcm, 0, n)
                 try { recording!!.append(pcm, n) } catch (_: java.io.IOException) { note = STORAGE_NOTE; break }
@@ -682,7 +694,7 @@ internal class MicCapture(
                 count += n
                 if (cut != null) piece(ticket, from, cut)
                 // With the notice up only the person ends it: a long think is no end.
-                if (count - lastVoiced >= rate * (IDLE_MS / 1000) && !recordingGoesOn(place, RecordingNotice.shown)) break
+                if (count - lastVoiced >= rate * (IDLE_MS / 1000) && !recordingGoesOn(place, RecordingNotice.shown, ticket.byItself)) break
                 val end = ticket.end
                 if (end != null) {
                     if (!spoke && edges.first >= 0) {
