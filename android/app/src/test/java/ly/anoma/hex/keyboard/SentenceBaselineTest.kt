@@ -21,8 +21,12 @@ class SentenceBaselineTest {
         }
     }, 39.5, 56.0, KeyRect(64.76, 212.0, 303.1, 257.0))
 
-    private class Defaults(val learning: Boolean) : SharedPreferences {
-        override fun getBoolean(key: String, def: Boolean) = if (key == TypingPreferences.LEARN_WORDS) learning else def
+    private class Defaults(val learning: Boolean, val context: Boolean) : SharedPreferences {
+        override fun getBoolean(key: String, def: Boolean) = when (key) {
+            TypingPreferences.LEARN_WORDS -> learning
+            TypingPreferences.SENTENCE_CONTEXT -> context
+            else -> def
+        }
         override fun getString(key: String, def: String?) = def
         override fun getStringSet(key: String, def: MutableSet<String>?) = def
         override fun getInt(key: String, def: Int) = def
@@ -35,14 +39,15 @@ class SentenceBaselineTest {
         override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) {}
     }
 
-    private inner class Replay(learning: Boolean = false, worker: Executor? = null) : KeyboardTextTarget, KeyboardSurface {
+    private inner class Replay(learning: Boolean = false, worker: Executor? = null, context: Boolean = false,
+        score: ((String, List<String>) -> Map<String, Float>)? = null) : KeyboardTextTarget, KeyboardSurface {
         var text = ""
         var strip = emptyList<String>()
         val learned = mutableListOf<String>()
         private var now = 0L
-        val engine = KeyboardEngine(this, TypingPreferences(Defaults(learning)), { Spoken.English }, { "en" },
+        val engine = KeyboardEngine(this, TypingPreferences(Defaults(learning, context)), { Spoken.English }, { "en" },
             { SpatialDecoder(model) }, readPersonal = { PersonalWords(it, learned, emptyMap()) },
-            main = null, candidateWorker = worker, clock = { now }, rememberSpelling = { language, word ->
+            main = null, candidateWorker = worker, sentenceScores = score, clock = { now }, rememberSpelling = { language, word ->
                 assertEquals("en", language)
                 learned.add(word)
             }, learnWord = { word, language ->
@@ -152,6 +157,46 @@ class SentenceBaselineTest {
         val unchanged = replay.strip
         old.run()
         assertEquals(unchanged, replay.strip)
+    }
+
+    @Test fun contextOnlyChangesAReadyFixInTheSameField() {
+        val prefix = "The bananas were finally"
+        var calls = 0
+        val score = { before: String, choices: List<String> ->
+            calls++
+            assertEquals(prefix, before.trim())
+            assertTrue(choices.containsAll(listOf("pie", "ripe")))
+            choices.associateWith { if (it == "ripe") 4f else 0f }
+        }
+        val immediate = Executor { it.run() }
+        val off = Replay(worker = immediate, score = score)
+        off.type(prefix, "ipe")
+        off.space()
+        assertEquals("$prefix pie ", off.text)
+        val privateInput = Replay(worker = immediate, context = true, score = score)
+        privateInput.type(prefix, "ipe", privateField = true)
+        val pending = ArrayDeque<Runnable>()
+        val late = Replay(worker = Executor { pending.addLast(it) }, context = true, score = score)
+        late.type(prefix, "ipe")
+        pending.removeLast().run()
+        val waiting = pending.removeLast()
+        late.space()
+        waiting.run()
+        assertEquals(off.text, late.text)
+        assertEquals(0, calls)
+        val ready = Replay(worker = immediate, context = true, score = score)
+        ready.type(prefix, "ipe")
+        ready.space()
+        assertEquals("$prefix ripe ", ready.text)
+        assertEquals(1, calls)
+    }
+
+    @Test fun agreementSavesOnlyAnInsertionAndNeverStartsANewCorrection() {
+        val scores = mapOf("hope" to 1f, "rope" to 0f)
+        assertEquals("hope", SentenceChoice.choose("ope", "hope", scores)?.replacement)
+        assertEquals(null, SentenceChoice.choose("ope", null, scores)?.replacement)
+        assertEquals(null, SentenceChoice.choose("ope", "rope", scores)?.replacement)
+        assertEquals(null, SentenceChoice.choose("oast", "past", mapOf("past" to 1f, "coast" to 0f))?.replacement)
     }
 
     @Test fun unpromptedLearning() {

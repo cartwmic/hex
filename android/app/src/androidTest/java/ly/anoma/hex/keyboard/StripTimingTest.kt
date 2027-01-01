@@ -98,6 +98,16 @@ class StripTimingTest {
     }
 
 
+    @Test fun sentenceModelRunsLocally() {
+        val bert = checkNotNull(SentenceModel.open(context.assets))
+        val scores = bert.scores("The bananas were finally", listOf("pie", "ripe"))
+        android.util.Log.i("StripTiming", "sample logits=$scores")
+        assertTrue(scores.getValue("ripe") - scores.getValue("pie") >= 2f)
+        val ms = checkNotNull(SentenceModel.sample(context.assets))
+        assertTrue(ms > 0)
+        android.util.Log.i("StripTiming", "sentence ms per word=$ms")
+    }
+
     @Test fun pairedTiming() {
         val off = Field(false)
         val on = Field(true)

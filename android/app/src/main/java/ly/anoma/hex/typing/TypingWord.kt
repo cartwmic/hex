@@ -66,6 +66,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
     // The text before the word, the word before it (lowercase, null after punctuation) and
     // whether the word starts a sentence.
     private var before = ""
+    val sentencePrefix get() = before
     private var previousText: String? = null
     private var sentenceStart = true
     /** The word a space finished, as it reads and as typed, with its taps and its space tap, while the
@@ -582,6 +583,7 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
     @JvmOverloads
     fun finish(ending: Char = ' ', space: KeyPoint? = null, grid: KeyGrid? = null,
                commit: (String) -> String = { it },
+               context: SentenceChoice? = null,
                blocked: (String, String) -> Boolean = { _, _ -> false }): Correction? {
         val word = finished
         finished = null; pending = null
@@ -598,7 +600,10 @@ internal class TypingWord(val decoder: SpatialDecoder, val spatial: Boolean) {
             }
         }
         if (result == null) {
-            val fix = replacement()?.takeUnless { blocked(token, commit(it)) }
+            val original = replacement()?.takeUnless { blocked(token, commit(it)) }
+            val fix = if (original != null && context?.original == original)
+                context.replacement?.takeUnless { blocked(token, commit(it)) }
+            else original
             val now = fix ?: token
             // A word typed or corrected with an apostrophe is left as it is, whether that apostrophe
             // is straight or the smart ’ (Labs › Keyboard › Smart quotes), and so is a Portuguese word

@@ -26,6 +26,7 @@ import ly.anoma.hex.typing.Suggestion
 import ly.anoma.hex.typing.SwipeReader
 import ly.anoma.hex.typing.TypingModel
 import ly.anoma.hex.typing.TypingPreferences
+import ly.anoma.hex.typing.SentenceChoice
 import ly.anoma.hex.typing.TypingWord
 
 /** Keys in, text out: the current word, autocorrection and its undo, spaces, shift and the key pages.
@@ -57,6 +58,7 @@ internal class KeyboardEngine(
     /** Labs › Keyboard › Learn new words: adds a spelling (and its model's language) to Android's personal dictionary. */
     private val learnWord: ((String, String) -> Unit)? = null,
     private val candidateWorker: Executor? = null,
+    private val sentenceScores: ((String, List<String>) -> Map<String, Float>)? = null,
     private val rememberSpelling: ((String, String) -> Unit)? = null,
 ) {
     private companion object {
@@ -550,7 +552,60 @@ internal class KeyboardEngine(
     private fun keyIn(): Double = fast?.key(clock()) ?: 0.0
     private fun forgetSwipe() { swiped = null; takenBack = null }
     @Volatile private var stripGeneration = 0L
-    private fun cancelChip() { stripGeneration++; pendingChip?.let { main?.removeCallbacks(it) }; pendingChip = null }
+    private var sentenceChoice: SentenceChoice? = null
+    private fun cancelChip() {
+        stripGeneration++
+        sentenceChoice = null
+        pendingChip?.let { main?.removeCallbacks(it) }
+        pendingChip = null
+    }
+
+    fun sentenceSettingChanged() {
+        if (word?.token?.isNotEmpty() == true) showSuggestions(word) else cancelChip()
+    }
+
+    // Post only after the normal suggestions are visible. A tap, space, cursor
+    // move or new field invalidates the result even if the spelling is identical.
+    private fun rankSentence(w: TypingWord, visible: List<Suggestion>, generation: Long) {
+        val rank = sentenceScores ?: return
+        if (!feedback.sentenceContext || !feedback.autocorrect || !learnsTyping || secure || exactField ||
+            keyEventEditor || !plainTextField()) return
+        val before = w.sentencePrefix
+        if (before.isBlank()) return
+        val personal = w.decoder.personal
+        val token = w.token
+        val options = visible.filter { it.kind != Suggestion.Kind.Typed }
+        if (options.size < 2 || options.any { personal?.owns(it.text) == true }) return
+        val fix = options.firstOrNull { it.kind == Suggestion.Kind.Fix }?.text
+        val words = options.map { it.text.lowercase() }
+        candidateWorker?.execute {
+            if (generation != stripGeneration) return@execute
+            val scores = rank(before, words)
+            val choice = SentenceChoice.choose(token, fix?.lowercase(), scores) ?: return@execute
+            val paint = Runnable paint@{
+                if (generation != stripGeneration || word !== w || token != w.token || personal !== w.decoder.personal ||
+                    !feedback.sentenceContext || !feedback.autocorrect) return@paint
+                val first = options.firstOrNull { it.text.equals(choice.first, true) } ?: return@paint
+                val replacement = choice.replacement?.let { first.text }
+                if (replacement != null && feedback.blocked(w.decoder.model.language, token, replacement)) return@paint
+                sentenceChoice = SentenceChoice(first.text, fix, replacement)
+                val ordered = listOf(first) + options.filter { it !== first }
+                val slots = visible.filter { it.kind == Suggestion.Kind.Typed } + ordered.map {
+                    it.copy(kind = if (it.text == replacement) Suggestion.Kind.Fix else Suggestion.Kind.Word)
+                }
+                if (visible != slots) {
+                    steady.forget()
+                    showWord(token, slots, null)
+                }
+            }
+            main?.post(paint) ?: paint.run()
+        }
+    }
+
+    private fun readyChoice(w: TypingWord, b: String): SentenceChoice? = sentenceChoice?.takeIf {
+        feedback.sentenceContext && learnsTyping && !secure && !exactField &&
+            sameAnchor((w.sentencePrefix + w.token).takeLast(96), b)
+    }
     fun configureTyping(keepWord: Boolean = false) {
         val typing = typingLanguage()
         // No model of its own: English's word list still gives the keys their geometry and your personal
@@ -625,8 +680,10 @@ internal class KeyboardEngine(
                         val more = choices.map { shown(Suggestion(w.candidateText(it), Suggestion.Kind.Word)) }
                         val available = (fixed + more + slots.filter { it.kind == Suggestion.Kind.Word })
                             .distinctBy { it.text.lowercase() }.take(Suggestion.SLOTS)
-                        if (fixed.isEmpty() && !w.knows(token)) showWord(token, available, null)
-                        else showWord(token, listOf(typed) + available.take(2), typed)
+                        val keep = fixed.isNotEmpty() || w.knows(token)
+                        val visible = if (keep) listOf(typed) + available.take(2) else available
+                        showWord(token, visible, if (keep) typed else null)
+                        rankSentence(w, visible, generation)
                     }
                     main?.post(paint) ?: paint.run()
                 }
@@ -1027,7 +1084,7 @@ internal class KeyboardEngine(
             }
             if (feedback.autocorrect && correctingField && old.isNotEmpty() && wordBeforeCursorMatches(w, b)) {
                 val speed = w.speed
-                val fix = w.finish(' ', point, grid, ::smartWord) { orig, repl -> feedback.blocked(lang, orig, repl) }
+                val fix = w.finish(' ', point, grid, ::smartWord, readyChoice(w, b)) { orig, repl -> feedback.blocked(lang, orig, repl) }
                 if (fix != null && replace(fix.original, fix.replacement + " ")) {
                     cancelChip()
                     undo = Undo(lang, fix.original, fix.replacement, speed)
@@ -1124,7 +1181,7 @@ internal class KeyboardEngine(
             if (feedback.autocorrect && correctingField && w.token.isNotEmpty() && wordBeforeCursorMatches(w, text)) {
                 val lang = w.decoder.model.language
                 val speed = w.speed
-                val fix = w.finish(value[0], commit = ::smartWord) { orig, repl -> feedback.blocked(lang, orig, repl) }
+                val fix = w.finish(value[0], commit = ::smartWord, context = readyChoice(w, b)) { orig, repl -> feedback.blocked(lang, orig, repl) }
                 if (fix != null && replace(fix.original, fix.replacement + value)) {
                     cancelChip()
                     val caretBase = if (expectedCaret >= 0) expectedCaret else selStart

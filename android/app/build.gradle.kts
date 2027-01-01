@@ -15,16 +15,15 @@ plugins {
 val modelAssets = layout.buildDirectory.dir("generated/whisper/assets")
 val modelRevision = "5359861c739e955e79d9a303bcbc70fb988958b1"
 val modelSha256 = "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7"
-val prepareSpeechModel by tasks.registering {
-    val modelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/$modelRevision/ggml-tiny-q5_1.bin"
+fun bundledAsset(task: String, assetName: String, modelUrl: String, checksum: String) = tasks.register(task) {
     inputs.property("url", modelUrl)
-    inputs.property("sha256", modelSha256)
-    val destination = modelAssets.map { it.file("whisper-tiny.bin") }
+    inputs.property("sha256", checksum)
+    val destination = modelAssets.map { it.file(assetName) }
     outputs.file(destination)
     doLast {
         val file = destination.get().asFile
         file.parentFile.mkdirs()
-        val part = Files.createTempFile(file.parentFile.toPath(), "whisper", ".part")
+        val part = Files.createTempFile(file.parentFile.toPath(), file.name, ".part")
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             URI(modelUrl).toURL().openConnection().apply {
@@ -35,8 +34,8 @@ val prepareSpeechModel by tasks.registering {
                     Files.newOutputStream(part).use { output -> input.copyTo(output) }
                 }
             }
-            check(digest.digest().joinToString("") { "%02x".format(it) } == modelSha256) {
-                "Whisper model checksum mismatch"
+            check(digest.digest().joinToString("") { "%02x".format(it) } == checksum) {
+                "$assetName checksum mismatch"
             }
             Files.move(part, file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally {
@@ -44,6 +43,14 @@ val prepareSpeechModel by tasks.registering {
         }
     }
 }
+
+val prepareSpeechModel = bundledAsset("prepareSpeechModel", "whisper-tiny.bin",
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/$modelRevision/ggml-tiny-q5_1.bin", modelSha256)
+val bertSource = "https://huggingface.co/google/bert_uncased_L-2_H-128_A-2/resolve/30b0a37ccaaa32f332884b96992754e246e48c5f"
+val prepareContext = bundledAsset("prepareContext", "context/bert.bin", "$bertSource/model.safetensors",
+    "7fb69ad9f6866d8983183c930e33828f326470bf6ad8bbb2ad4ed957a92e9414")
+val prepareVocab = bundledAsset("prepareVocab", "context/vocab.txt", "$bertSource/vocab.txt",
+    "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3")
 
 // Labs › Dictation sounds plays desktop Hex's own sound sets, read from the repository rather than copied: the
 // dictation sounds of each set only (none of the onboarding sounds), as assets/sounds/<set>/<sound>.wav.
@@ -106,8 +113,8 @@ android {
         minSdk = 31
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 22
-        versionName = "0.2.4-fold.16"
+        versionCode = 23
+        versionName = "0.2.4-fold.17"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
@@ -214,7 +221,7 @@ val verifyTypingModels by tasks.registering {
         }
     }
 }
-tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, prepareDictationSounds, verifyInter, verifyTypingModels) }
+tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, prepareContext, prepareVocab, prepareDictationSounds, verifyInter, verifyTypingModels) }
 // Every native library the APK ships, Hex's own and AndroidX's prebuilt ones, gets the check Hex's get when they are built
 // (src/main/cpp/check-imports.cmake): no call that starts, replaces or traces a process or loads a shared object, and
 // nothing exported but JNI entry points.

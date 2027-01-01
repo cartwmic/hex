@@ -17,3 +17,4 @@
     public static int wtf(...);
     public static int println(...);
 }
+-keep class ly.anoma.hex.typing.SentenceModel { native <methods>; }
