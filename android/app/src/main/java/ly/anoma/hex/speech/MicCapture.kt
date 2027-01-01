@@ -617,6 +617,7 @@ internal class MicCapture(
         var recording: Recording? = null
         val edges = SpeechEdges(rate)
         var lastUpdate = 0L
+        var lastNoticeCheck = 0L
         var recordingStarted = 0L
         val silence = Silenced(rate)
         var silenced = false
@@ -705,6 +706,13 @@ internal class MicCapture(
                     if (end.reached(edges, count)) { if (ticket.tickAt == 0L) ticket.tickAt = System.nanoTime(); break }
                 }
                 val now = SystemClock.elapsedRealtime()
+                if (now - lastNoticeCheck >= 1_000) {
+                    lastNoticeCheck = now
+                    if (place == DictationPlace.Keyboard && !ticket.byItself &&
+                        noticeBlocked(RecordingNotice.shown, RecordingNotice.allowed(context))) {
+                        main.post { if (active === ticket && !ticket.finish && !ticket.byItself) RecordingNotice.checkAllowed(context, this) }
+                    }
+                }
                 if (now - lastUpdate >= 75) {
                     lastUpdate = now
                     main.post { if (active === ticket && phase == SpeechPhase.Listening) meter(rms.toFloat()) }

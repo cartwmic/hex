@@ -863,10 +863,10 @@ class HexKeyboard : InputMethodService() {
             heard, options.learnFixes && preferences.learnFixes && !options.translate)
     }
 
-    /** A dictation whose field went away, held in memory only for [KEPT_MS], never written to disk, the clipboard or a
-     * log. The strip offers it once, in a field of the same app that isn't a password one; it goes when inserted,
-     * dismissed, when that showing ends, or after [KEPT_MS]. Several join in the order they were spoken. */
-    private class Kept(val text: String, val heard: String, val options: SpeechOptions, val app: String) {
+    /** A dictation whose field went away, held in memory only, never written to disk, the clipboard or a log.
+     * The strip offers it in a field of the same app that isn't a password one; it goes when inserted or discarded,
+     * and (only when dictation history holds a copy) when that showing ends or after [KEPT_MS]. */
+    private class Kept(val text: String, val heard: String, val options: SpeechOptions, val app: String, val expires: Boolean) {
         var offered = false
     }
     private var kept: Kept? = null
@@ -874,10 +874,11 @@ class HexKeyboard : InputMethodService() {
     private val forgetKept = Runnable { dropKept() }
     private fun keep(text: String, heard: String, options: SpeechOptions, app: String?) {
         if (app == null) return
+        val expires = DictationField.keptExpires(preferences.history)
         val earlier = kept?.takeIf { it.app == app && !it.offered }
-        kept = Kept(earlier?.let { it.text + " " + text } ?: text, earlier?.let { it.heard + " " + heard } ?: heard, options, app)
+        kept = Kept(earlier?.let { it.text + " " + text } ?: text, earlier?.let { it.heard + " " + heard } ?: heard, options, app, expires)
         main.removeCallbacks(forgetKept)
-        main.postDelayed(forgetKept, KEPT_MS)
+        if (expires) main.postDelayed(forgetKept, KEPT_MS)
         offerKept()
     }
     /** Said once, in the next field after a recording ended because the keyboard went away without Hex's notice allowed. */
@@ -928,7 +929,10 @@ class HexKeyboard : InputMethodService() {
         val recording = (capture.phase == SpeechPhase.Listening || capture.phase == SpeechPhase.Opening) && !capture.byItself
         if (fieldGone) capture.leave() else if (!capture.goesOn) finishSpeech()
         if (recording && !RecordingNotice.allowed(this)) preferences.offerRecordingLock()
-        if (kept?.offered == true) { dropKept(); view?.notice(null) }
+        if (kept?.offered == true) {
+            if (kept?.expires == true) dropKept() else kept?.offered = false
+            view?.notice(null)
+        }
     }
     // Labs › Keyboard › Emoji search: Back while it is open leaves the search and the panel for the letters, typing into
     // the field again, instead of hiding the keyboard. Android 13 and later deliver Back to the keyboard's window as a

@@ -78,6 +78,10 @@ internal class DictationField {
          * a password field. */
         fun offersKept(keptApp: String?, app: String?, secure: Boolean) = keptApp != null && keptApp == app && !secure
 
+        /** Whether a dictation whose field went away expires automatically after [HexKeyboard.KEPT_MS] instead of
+         * waiting in memory until inserted or discarded: only when dictation history already holds a copy. */
+        fun keptExpires(historyOn: Boolean) = historyOn
+
         /** A hold on the Hex key that Android cancelled: the keyboard going away under the finger finishes the dictation,
          * as the hide itself does; a cancel with the keyboard still up discards it. */
         fun cancelledHoldFinishes(keyboardShown: Boolean) = !keyboardShown

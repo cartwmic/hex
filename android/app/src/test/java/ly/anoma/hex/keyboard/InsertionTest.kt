@@ -1059,4 +1059,8 @@ class InsertionTest {
         assertNull(field.appOf(spoken))
         assertFalse(DictationField.offersKept(null, "chat", secure = false))
     }
+    @Test fun keptDictationWaitsUntilUsedWhenHistoryIsOff() {
+        assertFalse(DictationField.keptExpires(historyOn = false))
+        assertTrue(DictationField.keptExpires(historyOn = true))
+    }
 }

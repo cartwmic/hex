@@ -53,4 +53,11 @@ class SpeechEndTest {
             assertFalse(recordingGoesOn(place, noticeShown = true, byItself = true))
         }
     }
+
+    @Test fun blockingTheNoticeMidRecordingStopsIt() {
+        assertTrue(noticeBlocked(shown = true, allowed = false))
+        assertFalse(noticeBlocked(shown = true, allowed = true))
+        assertFalse(noticeBlocked(shown = false, allowed = false))
+        assertFalse(noticeBlocked(shown = false, allowed = true))
+    }
 }
