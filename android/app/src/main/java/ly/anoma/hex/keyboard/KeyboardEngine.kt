@@ -1498,7 +1498,7 @@ internal class KeyboardEngine(
     /** The swipe ended: its best reading goes in (none when [readings] is empty, as for a cancelled swipe), after a
      * space unless the text before ends in one or in opening punctuation, with a capital from shift or the sentence,
      * and the strip offers the next three. The next tapped letter goes in after a space; a closing mark against it. */
-    fun endSwipe(readings: List<String>) {
+    fun endSwipe(readings: List<String>, costs: Map<String, Double> = emptyMap()) {
         if (!swiping) return
         swiping = false
         val w = word
@@ -1512,10 +1512,56 @@ internal class KeyboardEngine(
         val inserted = if (space) " $text" else text
         clearSpaces(); resetTyping()
         if (!commitToTarget(inserted)) return
-        swiped = Swiped(text, alternatives); takenBack = null
+        val current = Swiped(text, alternatives)
+        swiped = current; takenBack = null
         swipeAnchor = advanceBefore(b, 0, inserted)
         showSwipeAlternatives(alternatives)
+        rankSwipeAlternatives(w, current, ordered, costs, b, capital, stripGeneration)
         inputDone()
+    }
+
+    /** Tap-only strip fallback: never changes the committed swipe, only reorders the 3 visible strip alternatives
+     * using earlier sentence words off the main thread. */
+    private fun rankSwipeAlternatives(
+        w: TypingWord,
+        current: Swiped,
+        ordered: List<String>,
+        costs: Map<String, Double>,
+        beforeText: String,
+        capital: Boolean,
+        generation: Long,
+    ) {
+        val rank = sentenceScores ?: return
+        if (!feedback.sentenceContext || !learnsTyping || secure || exactField ||
+            keyEventEditor || !plainTextField() || ordered.size < 3) return
+        val prefix = beforeText.substringAfterLast('\n')
+            .substringAfterLast('.').substringAfterLast('!').substringAfterLast('?').trim()
+        if (prefix.isBlank()) return
+        val rest = ordered.drop(1)
+        val words = rest.map { it.lowercase(java.util.Locale.ROOT) }
+        val fallbackBert = 0.0
+        candidateWorker?.execute {
+            if (generation != stripGeneration) return@execute
+            val scores = rank(prefix, words)
+            if (scores.size < 2 || scores.values.any { !it.isFinite() }) return@execute
+            val baseCost = costs[ordered.first()] ?: 0.0
+            val reorderedRest = rest.withIndex().sortedBy { (i, word) ->
+                val c = costs[word] ?: (baseCost + (i + 1) * 1.0)
+                val b = scores[word.lowercase(java.util.Locale.ROOT)]?.toDouble() ?: fallbackBert
+                c - 0.50 * b
+            }.map { it.value }
+            val reordered = listOf(ordered.first()) + reorderedRest
+            val paint = Runnable paint@{
+                if (generation != stripGeneration || swiped !== current || word !== w ||
+                    !feedback.sentenceContext) return@paint
+                val updated = swipeAlternatives(w, reordered, capital, beforeText).map(::smartWord)
+                if (updated != current.alternatives) {
+                    swiped = Swiped(current.word, updated)
+                    showSwipeAlternatives(updated)
+                }
+            }
+            main?.post(paint) ?: paint.run()
+        }
     }
 
     /** A swipe that read as nothing, was cancelled, or was a tap that slid: nothing goes in. */

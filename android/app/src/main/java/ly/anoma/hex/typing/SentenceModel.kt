@@ -66,7 +66,7 @@ internal class SentenceModel private constructor(assets: AssetManager) {
     }
 
     fun scores(before: String, words: List<String>): Map<String, Float> {
-        val known = words.distinct().filter { it in vocab }
+        val known = words.distinct().filter { it in vocab }.take(8)
         if (known.size < 2 || before.isBlank()) return emptyMap()
         val values = logits(weights, tokens(before), known.map(vocab::getValue).toIntArray()) ?: return emptyMap()
         return known.zip(values.toList()).toMap()

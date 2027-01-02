@@ -664,6 +664,19 @@ class NeverSuggestTest {
         }
     }
 
+    @Test fun narrowOneHandedShortHorizontalSwipeReads() {
+        val reader = swipeReader("en")
+        val pitch = (200 - 3.8) / 10.0
+        val layout = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(p.x * pitch / grid.pitchX, p.y) }, pitch, grid.pitchY)
+        val adjusted = ly.anoma.hex.keyboard.ThumbWidth.swipeGrid(layout, 1f, true)
+        // A trimmed 2-key horizontal swipe ("we" = 1 real pitch, trimmed to 0.75 real pitch = 0.49 adjusted pitch)
+        val w = layout.centres.getValue('w'); val e = layout.centres.getValue('e')
+        val xs = doubleArrayOf(w.x, w.x + (e.x - w.x) * 0.75)
+        val ys = doubleArrayOf(w.y, e.y)
+        val readings = reader.ranked(reader.decode(xs, ys, null, 2, adjusted, null, 8).candidates)
+        assertTrue("Expected short horizontal swipe in 200dp one-handed mode to read: $readings", "we" in readings)
+    }
+
     private fun swipeGrid(language: String): KeyGrid {
         val rows = ly.anoma.hex.keyboard.KeyboardLetters.rows(language)
         val columns = maxOf(rows[0].length, rows[1].length)

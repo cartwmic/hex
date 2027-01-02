@@ -249,4 +249,33 @@ class SentenceBaselineTest {
         replay.type("We mentioned", "Zelv")
         assertTrue("Zelvori" !in replay.strip)
     }
+
+    @Test fun swipeAlternativesReorderWithoutChangingCommittedWord() {
+        val readings = listOf("sun", "sin", "son", "sum", "run", "fun")
+        val costs = mapOf("sun" to 10.0, "sin" to 11.0, "son" to 11.2, "sum" to 11.4, "run" to 11.8, "fun" to 12.0)
+        val score: (String, List<String>) -> Map<String, Float> = { prefix, words ->
+            assertEquals("I went for a", prefix)
+            words.associateWith { if (it == "run") 10f else 0f }
+        }
+        val immediate = Executor { it.run() }
+
+        // Context off: original strip order (sin, son, sum), committed word stays "sun".
+        val off = Replay(worker = immediate, context = false, score = score)
+        off.type("I went for a", "")
+        off.engine.beginSwipe()
+        off.engine.endSwipe(readings, costs)
+        assertEquals("I went for a sun", off.text)
+        assertEquals(listOf("sin", "son", "sum"), off.strip)
+
+        // Context on: committed word NEVER changes ("sun"), "run" (rank 5) surfaces in slot 1 of strip.
+        val on = Replay(worker = immediate, context = true, score = score)
+        on.type("I went for a", "")
+        on.engine.beginSwipe()
+        on.engine.endSwipe(readings, costs)
+        assertEquals("I went for a sun", on.text)
+        assertEquals("run", on.strip.first())
+        // Tapping the surfaced alternative replaces the swiped word cleanly.
+        on.engine.pickSuggestion("run")
+        assertEquals("I went for a run", on.text)
+    }
 }

@@ -155,7 +155,7 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
     /** The model's words that [extra] also has, read only as extra words. */
     @Volatile private var extraIndices: Set<Int> = emptySet()
 
-    private val thumbParameters = parameters.copy(evidenceGuard = 0.4, evidenceSpacing = 0.5)
+    private val thumbParameters = parameters.copy(evidenceGuard = 0.4, evidenceSpacing = 0.5, minimumLength = 0.4)
 
     /** The likeliest words for a swipe along the points ([xs], [ys], the first [count], in [grid]'s
      * coordinates), best first; empty when it can't be read as one. [times] (seconds, each point's) show

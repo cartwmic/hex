@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace {
-constexpr int H = 128, V = 30522, HEAD = H / 2;
+constexpr int H = 128, V = 30522, HEAD = H / 2, MAX_CHOICES = 8;
 using Row = float[H];
 
 float dot(const float *a, const float *b, int n) {
@@ -97,12 +97,12 @@ Java_ly_anoma_hex_typing_SentenceModel_logits(JNIEnv *env, jobject, jobject asse
                                              jintArray tokens, jintArray choices) {
     constexpr int header = 5272; // 8-byte length and 5264 bytes of metadata
     const int n = env->GetArrayLength(tokens), m = env->GetArrayLength(choices);
-    if (n < 4 || n > 512 || m < 2 || m > 3 ||
+    if (n < 4 || n > 512 || m < 2 || m > MAX_CHOICES ||
         env->GetDirectBufferCapacity(asset) != header + sizeof(Model)) return nullptr;
     auto bytes = static_cast<const char *>(env->GetDirectBufferAddress(asset));
     if (!bytes) return nullptr;
     const auto &model = *reinterpret_cast<const Model *>(bytes + header);
-    jint ids[512], words[3];
+    jint ids[512], words[MAX_CHOICES];
     env->GetIntArrayRegion(tokens, 0, n, ids);
     env->GetIntArrayRegion(choices, 0, m, words);
     std::vector<float> states(n*H);
@@ -118,7 +118,7 @@ Java_ly_anoma_hex_typing_SentenceModel_logits(JNIEnv *env, jobject, jobject asse
     model.transform.apply(states.data()+(n-3)*H, mask);
     gelu(mask);
     model.prediction.apply(mask);
-    float scores[3];
+    float scores[MAX_CHOICES];
     for (int i = 0; i < m; ++i) {
         if (words[i] < 0 || words[i] >= V) return nullptr;
         scores[i] = model.bias[words[i]] + dot(model.word[words[i]], mask, H);
