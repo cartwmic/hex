@@ -909,7 +909,8 @@ class HexKeyboard : InputMethodService() {
         val strip = view ?: return
         waiting.offered = true
         strip.notice(StripNotice(getString(R.string.keyboard_kept), getString(R.string.keyboard_kept_discard),
-            tap = { insertKept(waiting) }, dismiss = { dropKept() }))
+            tap = { insertKept(waiting) }, dismiss = { dropKept() },
+            short = getString(R.string.keyboard_kept_short)))
     }
     private fun insertKept(waiting: Kept) {
         if (kept !== waiting) return
@@ -943,7 +944,8 @@ class HexKeyboard : InputMethodService() {
         val strip = view ?: return
         waiting.offered = true
         strip.notice(StripNotice(getString(R.string.keyboard_retry_dictation), getString(R.string.keyboard_retry_discard),
-            tap = { runRetry(waiting) }, dismiss = { dropRetry() }))
+            tap = { runRetry(waiting) }, dismiss = { dropRetry() },
+            short = getString(R.string.keyboard_retry_short)))
     }
     private fun runRetry(waiting: KeptRetry) {
         if (keptRetry !== waiting) return

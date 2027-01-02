@@ -256,6 +256,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             undoChip.apply {
                 text = context.getString(R.string.keyboard_undo_dictation); useInter(500); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); setTextColor(ink)
                 gravity = Gravity.CENTER; includeFontPadding = false; isFocusable = true
+                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                 background = shape(key, dp(15).toFloat()); setPadding(dp(12), 0, dp(14), 0)
                 compoundDrawablePadding = dp(6)
                 setCompoundDrawablesRelativeWithIntrinsicBounds(context.getDrawable(R.drawable.ic_undo)?.mutate()?.apply {
@@ -531,36 +532,64 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val clipKeys = ClipboardKeys.keys(enabled = ime.feedback.clipboardKeys && !compact && shortcutsFit,
             free = idle && !choosing && !spoken && !noted && !chips && tools.isEmpty() && fresh == null,
             secure = { ime.engine.secure }, history = { ime.feedback.clipboardHistory })
-        clipKeysRow.visibility = if (compact) GONE else VISIBLE
+        // Undo, a notice or a dictation's note keeps to what the strip has left: first Copy and Paste make room, then
+        // the label gets shorter, then the other keys go until the line is free again.
+        val shared = undo && spoken
+        val line14 = { text: CharSequence? -> text?.let { measurePaint.set(undoChip.paint); measurePaint.textSize = dpToPx(14f, resources.displayMetrics)
+            ceil(measurePaint.measureText(it, 0, it.length)).toInt() } ?: 0 }
+        val undoFull = context.getString(R.string.keyboard_undo_dictation)
+        val undoAround = dp(UNDO_AROUND) + (undoChip.compoundDrawablesRelative[0]?.intrinsicWidth ?: 0)
+        val undoShort = context.getString(R.string.keyboard_undo_short)
+        val whole = if (width > 0) width else dp(resources.configuration.screenWidthDp)
+        val free = whole - side * 2 - hexWidth - if (compact) 0 else dp(40)
+        val small = if (compact) 0 else dp(44 * 2) + if (dictations.visibility == VISIBLE) dp(40) else 0
+        val all = small + dp(36) * clipKeys.count { it == ClipKey.Copy || it == ClipKey.Paste }
+        val fit = when {
+            noted -> noticeFit(free, all, small, line14(notice?.text) + dp(14 + 40), notice?.short?.let { line14(it) + dp(14 + 40) })
+            shared -> noticeFit(free, all, small, line14(hint) + dp(14 + 42), null)
+            spoken -> noticeFit(free, all, small, line14(hint) + dp(14), null)
+            undo -> undoFit(free, all, small, line14(undoFull) + undoAround, line14(undoShort) + undoAround)
+            else -> StripFit(StripLabel.Full, StripKeys.All)
+        }
+        clipKeysRow.visibility = if (compact || fit.keys == StripKeys.None) GONE else VISIBLE
         updateThumb()
         clipHistory.isEnabled = !ime.engine.secure
         clipHistory.alpha = if (clipHistory.isEnabled) 1f else 0.4f
-        clipCopy.visibility = if (ClipKey.Copy in clipKeys) VISIBLE else GONE
-        clipPaste.visibility = if (ClipKey.Paste in clipKeys) VISIBLE else GONE
+        clipCopy.visibility = if (ClipKey.Copy in clipKeys && fit.keys == StripKeys.All) VISIBLE else GONE
+        clipPaste.visibility = if (ClipKey.Paste in clipKeys && fit.keys == StripKeys.All) VISIBLE else GONE
         noticeRow.visibility = if (noted) VISIBLE else GONE
         undoBox.visibility = if (undo) VISIBLE else GONE
+        if (noted) {
+            val label = if (fit.label == StripLabel.Full) notice?.text else notice?.short
+            if (noticeText.text.toString() != label) noticeText.text = label
+            // A notice with a short form is a button: one line always. A sentence may take two.
+            noticeText.maxLines = if (notice?.short != null) 1 else 2
+        }
         // A note that came with text (low memory) shares the line with Undo, which then takes only its width,
         // and the menu key shrinks to ⋯ as it does beside suggestions, so the note isn't cut short.
-        val shared = undo && spoken
         (undoBox.layoutParams as LinearLayout.LayoutParams).apply {
             if ((weight == 0f) != shared) { width = if (shared) LinearLayout.LayoutParams.WRAP_CONTENT else 0; weight = if (shared) 0f else 1f; undoBox.layoutParams = this }
         }
         // Beside a note, Undo is its ↶ alone, named for TalkBack, so the note can be read whole (on two lines if it
         // needs them) at 360 dp and large text; once the note goes, the chip has its words again.
         val look = undoLook(shared)
-        if (undoChip.text.isEmpty() == look.label) {
-            undoChip.text = if (look.label) context.getString(R.string.keyboard_undo_dictation) else ""
-            undoChip.contentDescription = if (look.label) null else context.getString(R.string.keyboard_undo_dictation)
-            undoChip.compoundDrawablePadding = if (look.label) dp(6) else 0
-            undoChip.setPadding(dp(if (look.label) 12 else 13), 0, dp(if (look.label) 14 else 13), 0)
+        val undoText = when { shared || fit.label == StripLabel.Icon -> ""; fit.label == StripLabel.Short -> undoShort; else -> undoFull }
+        if (undoChip.text.toString() != undoText || undoChip.contentDescription == null) {
+            val words = undoText.isNotEmpty()
+            undoChip.text = undoText
+            undoChip.contentDescription = undoFull
+            undoChip.compoundDrawablePadding = if (words) dp(6) else 0
+            undoChip.setPadding(dp(if (words) 12 else 13), 0, dp(if (words) 14 else 13), 0)
         }
-        if (statusText.maxLines != look.noteLines) {
+        // A note too long for one line beside no keys takes two, as it does beside ↶.
+        val noteLines = if (spoken && line14(hint) + dp(14) > free) 2 else look.noteLines
+        if (statusText.maxLines != noteLines) {
             // Two lines of 14 dp fit the strip's 44 dp only set close together, and Chinese's taller lines only a little
             // smaller: the note shrinks, down to 10 dp, only as far as it must. In dp as the strip's other words.
-            statusText.maxLines = look.noteLines
-            statusText.includeFontPadding = look.noteLines == 1
-            statusText.setLineSpacing(0f, if (look.noteLines == 1) 1f else 0.85f)
-            if (look.noteLines == 1) {
+            statusText.maxLines = noteLines
+            statusText.includeFontPadding = noteLines == 1
+            statusText.setLineSpacing(0f, if (noteLines == 1) 1f else 0.85f)
+            if (noteLines == 1) {
                 statusText.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE)
                 statusText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             } else statusText.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_DIP)
@@ -617,7 +646,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
     }
     /** The menu opened: the hint line shows its page's title and goes back a page when tapped. */
     fun menuOpened() { statusText.isClickable = true }
-    fun menuClosed() { statusText.isClickable = false; menuKey.text = context.getString(R.string.keyboard_menu_open); statusText.text = hint }
+    fun menuClosed() { statusText.isClickable = false; menuKey.text = context.getString(R.string.keyboard_menu_more); statusText.text = hint }
     fun title(text: String) { statusText.text = text }
 
     /** Shows [phase]'s strip; [note] says [hint] is a dictation's note. The caller has already closed the menu if
@@ -630,7 +659,7 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
         val processing = phase == SpeechPhase.Transcribing
         destination.visibility = if (ime.usingServer) VISIBLE else GONE
         scope.visibility = if (ime.usingServer) GONE else VISIBLE
-        if (!menuVisible) { statusText.isClickable = false; menuKey.text = context.getString(R.string.keyboard_menu_open); statusText.text = hint }
+        if (!menuVisible) { statusText.isClickable = false; menuKey.text = context.getString(R.string.keyboard_menu_more); statusText.text = hint }
         if (idle != wasIdle) showIdle(idle)
         spinner.visibility = if (processing) VISIBLE else GONE
         check.visibility = if (!idle && !processing) VISIBLE else GONE
@@ -677,6 +706,12 @@ internal class StripView(context: Context, private val ime: HexKeyboard, private
             })
             start()
         }
+    }
+
+    /** What fits depends on the strip's own width, known only once it is laid out and changed by folding. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w != oldw) post { update() }
     }
 
     fun cancelGestures() {
@@ -736,3 +771,31 @@ private fun dpToPx(size: Float, metrics: DisplayMetrics): Float =
  * ↶ alone and the note may take two lines; otherwise the chip says "Undo dictation" and the line is one. */
 internal data class UndoLook(val label: Boolean, val noteLines: Int)
 internal fun undoLook(shared: Boolean) = if (shared) UndoLook(label = false, noteLines = 2) else UndoLook(label = true, noteLines = 1)
+
+/** The Undo chip's padding and the gap after its ↶ in dp. */
+private const val UNDO_AROUND = 12 + 6 + 14
+
+internal enum class StripLabel { Full, Short, Icon }
+/** Which of the strip's side keys stay beside a label: every one, all but Copy and Paste, or none. */
+internal enum class StripKeys { All, Few, None }
+internal data class StripFit(val label: StripLabel, val keys: StripKeys)
+
+/** Undo dictation in [free] pixels, of which the side keys take [all], or [few] without Copy and Paste. It shortens
+ * before it takes the last keys away (they are wanted right after a dictation), and never needs a second line. */
+internal fun undoFit(free: Int, all: Int, few: Int, full: Int, short: Int) = when {
+    full <= free - all -> StripFit(StripLabel.Full, StripKeys.All)
+    full <= free - few -> StripFit(StripLabel.Full, StripKeys.Few)
+    short <= free - few -> StripFit(StripLabel.Short, StripKeys.Few)
+    full <= free -> StripFit(StripLabel.Full, StripKeys.None)
+    short <= free -> StripFit(StripLabel.Short, StripKeys.None)
+    else -> StripFit(StripLabel.Icon, StripKeys.None)
+}
+
+/** A notice or note: what it says matters more than the keys, so they go first and its [short] form, if it has one,
+ * comes last. Without one it keeps its words, on two lines if it must. */
+internal fun noticeFit(free: Int, all: Int, few: Int, full: Int, short: Int?) = when {
+    full <= free - all -> StripFit(StripLabel.Full, StripKeys.All)
+    full <= free - few -> StripFit(StripLabel.Full, StripKeys.Few)
+    full <= free || short == null -> StripFit(StripLabel.Full, StripKeys.None)
+    else -> StripFit(StripLabel.Short, StripKeys.None)
+}

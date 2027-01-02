@@ -65,4 +65,18 @@ class NpuWhisperStoreTest {
         assertTrue(report.contains("2.5 s clip: 0.21s (210 ms)"))
         assertFalse(report.contains("Americans"))
     }
+
+    @Test fun aFailedStartReportsEveryAttemptInFull() {
+        val long = "QNN SetupBackend failed " + "x".repeat(600) + " end"
+        val report = NpuWhisperRecognizer.Diagnostics("QTI SM8750", true, error = long,
+            details = listOf("Load libcdsprpc.so: ok", "Attempt 1 (standard): failed after 9 ms: $long", "  log E a.cc: why")).format()
+        assertTrue(report.contains("Error: $long\n"))
+        assertTrue(report.contains("Load libcdsprpc.so: ok\nAttempt 1 (standard): failed after 9 ms: $long\n  log E a.cc: why"))
+    }
+
+    @Test fun attemptsNeverNameBothWaysToFindTheLibrary() {
+        val attempts = NpuWhisperRecognizer.attempts("/lib/libQnnHtp.so")
+        assertEquals(4, attempts.size)
+        for (a in attempts) assertEquals(a.name, 1, listOf("backend_path", "backend_type").count { it in a.options })
+    }
 }

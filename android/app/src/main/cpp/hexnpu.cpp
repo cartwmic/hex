@@ -21,6 +21,31 @@ bool g_qnn_registered = false;
 bool g_qnn_found = false;
 std::string g_last_error;
 
+// What ONNX Runtime and the QNN plugin log while a session opens. When the plugin's backend setup fails, ONNX
+// Runtime only logs the reason and reports a general "EPContext node ... not compatible" error, so the log is the
+// one place the cause appears. Its own lock: the logger runs inside calls made under g_state_mutex.
+std::mutex g_log_mutex;
+std::vector<std::string> g_log;
+constexpr size_t kMaxLogLines = 80;
+
+void ORT_API_CALL keep_log(void*, OrtLoggingLevel severity, const char*, const char*, const char* where,
+                           const char* message) {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    if (g_log.size() >= kMaxLogLines) return;
+    std::string place(where ? where : "");
+    const size_t slash = place.find_last_of('/');
+    if (slash != std::string::npos) place.erase(0, slash + 1);
+    g_log.push_back(std::string(severity >= ORT_LOGGING_LEVEL_ERROR ? "E " : "W ") + place + ": " +
+                    (message ? message : ""));
+}
+
+// Messages can hold bytes NewStringUTF aborts on.
+jstring to_jstring(JNIEnv* env, std::string text) {
+    for (char& c : text) if (static_cast<unsigned char>(c) >= 0x80 || c == '\0') c = '?';
+    return env->NewStringUTF(text.c_str());
+}
+
+
 struct NpuSession {
     const OrtApi* api = nullptr;
     OrtSession* encoder = nullptr;
@@ -50,6 +75,17 @@ std::string to_string(JNIEnv* env, jstring s) {
     return out;
 }
 
+std::vector<std::string> to_strings(JNIEnv* env, jobjectArray array) {
+    std::vector<std::string> out;
+    const jsize n = array ? env->GetArrayLength(array) : 0;
+    for (jsize i = 0; i < n; ++i) {
+        auto s = static_cast<jstring>(env->GetObjectArrayElement(array, i));
+        out.push_back(to_string(env, s));
+        env->DeleteLocalRef(s);
+    }
+    return out;
+}
+
 void release_session(NpuSession* s) {
     if (!s) return;
     if (s->api) {
@@ -67,7 +103,22 @@ extern "C" {
 JNIEXPORT jstring JNICALL
 Java_ly_anoma_hex_speech_NpuWhisperNative_lastError(JNIEnv* env, jclass) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    return env->NewStringUTF(g_last_error.c_str());
+    return to_jstring(env, g_last_error);
+}
+
+// The log lines kept since the last call, one per line.
+JNIEXPORT jstring JNICALL
+Java_ly_anoma_hex_speech_NpuWhisperNative_takeLog(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> lock(g_log_mutex);
+    std::string all;
+    for (const auto& line : g_log) { if (!all.empty()) all += '\n'; all += line; }
+    g_log.clear();
+    return to_jstring(env, all);
+}
+
+JNIEXPORT jstring JNICALL
+Java_ly_anoma_hex_speech_NpuWhisperNative_runtimeVersion(JNIEnv* env, jclass) {
+    return to_jstring(env, OrtGetApiBase()->GetVersionString());
 }
 
 JNIEXPORT jboolean JNICALL
@@ -80,9 +131,10 @@ JNIEXPORT jlong JNICALL
 Java_ly_anoma_hex_speech_NpuWhisperNative_open(
     JNIEnv* jenv, jclass,
     jstring j_qnn_ep_path,
-    jstring j_qnn_htp_path,
     jstring j_encoder_onnx,
-    jstring j_decoder_onnx) {
+    jstring j_decoder_onnx,
+    jobjectArray j_keys,
+    jobjectArray j_values) {
     const OrtApi* api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     if (!api) {
         set_error("OrtGetApiBase()->GetApi failed");
@@ -90,16 +142,22 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_open(
     }
 
     const std::string qnn_ep_path = to_string(jenv, j_qnn_ep_path);
-    const std::string qnn_htp_path = to_string(jenv, j_qnn_htp_path);
     const std::string encoder_onnx = to_string(jenv, j_encoder_onnx);
     const std::string decoder_onnx = to_string(jenv, j_decoder_onnx);
+    const std::vector<std::string> keys = to_strings(jenv, j_keys);
+    const std::vector<std::string> vals = to_strings(jenv, j_values);
+    if (keys.size() != vals.size()) {
+        set_error("Option names and values differ in number");
+        return 0;
+    }
 
     const OrtEpDevice* selected_device = nullptr;
     {
         std::lock_guard<std::mutex> lock(g_state_mutex);
         g_last_error.clear();
         if (!g_env) {
-            OrtStatus* st = api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "HexNpuWhisper", &g_env);
+            OrtStatus* st = api->CreateEnvWithCustomLogger(
+                keep_log, nullptr, ORT_LOGGING_LEVEL_WARNING, "HexNpuWhisper", &g_env);
             if (st) {
                 const char* msg = api->GetErrorMessage(st);
                 g_last_error = std::string("CreateEnv: ") + (msg ? msg : "unknown");
@@ -161,11 +219,12 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_open(
         return 0;
     }
 
-    const char* keys[2] = {"backend_path", "htp_performance_mode"};
-    const char* vals[2] = {qnn_htp_path.c_str(), "burst"};
+    std::vector<const char*> key_ptrs, val_ptrs;
+    for (const auto& k : keys) key_ptrs.push_back(k.c_str());
+    for (const auto& v : vals) val_ptrs.push_back(v.c_str());
     if (!check_status(api,
                       api->SessionOptionsAppendExecutionProvider_V2(
-                          opts, g_env, &selected_device, 1, keys, vals, 2),
+                          opts, g_env, &selected_device, 1, key_ptrs.data(), val_ptrs.data(), key_ptrs.size()),
                       "AppendQnnEP")) {
         api->ReleaseSessionOptions(opts);
         release_session(session);

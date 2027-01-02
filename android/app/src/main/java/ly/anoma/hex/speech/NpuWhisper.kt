@@ -3,6 +3,7 @@ package ly.anoma.hex.speech
 import android.content.Context
 import android.os.Build
 import android.system.Os
+import ly.anoma.hex.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.ByteArrayOutputStream
@@ -29,10 +30,16 @@ internal object NpuWhisperNative {
 
     @JvmStatic external fun open(
         qnnEpPath: String,
-        qnnHtpPath: String,
         encoderOnnxPath: String,
         decoderOnnxPath: String,
+        optionNames: Array<String>,
+        optionValues: Array<String>,
     ): Long
+
+    /** ONNX Runtime's and the QNN plugin's warnings and errors since the last call, where a failed chip setup says why. */
+    @JvmStatic external fun takeLog(): String
+
+    @JvmStatic external fun runtimeVersion(): String
 
     @JvmStatic external fun decode(handle: Long, melUint16: ShortArray, promptTokens: IntArray): IntArray?
 
@@ -84,6 +91,7 @@ internal class NpuWhisperRecognizer private constructor(
     private var handle: Long,
     private val tokenizer: TiktokenDecoder,
     val loadMs: Long,
+    private val guard: File?,
 ) {
     /** Privacy-safe AI chip report: chip info, load time, clip times, error text; never recordings or spoken text. */
     internal data class Diagnostics(
@@ -92,6 +100,8 @@ internal class NpuWhisperRecognizer private constructor(
         val loadMs: Long? = null,
         val clipTimesMs: List<Pair<String, Long>> = emptyList(),
         val error: String? = null,
+        /** Versions, files, loader checks and every attempt, in the order they happened. */
+        val details: List<String> = emptyList(),
     ) {
         fun format(): String {
             val lines = ArrayList<String>()
@@ -106,6 +116,7 @@ internal class NpuWhisperRecognizer private constructor(
                 }
             }
             error?.let { lines += "Error: $it" }
+            lines += details
             return lines.joinToString("\n")
         }
     }
@@ -114,13 +125,16 @@ internal class NpuWhisperRecognizer private constructor(
         if (count <= 0) return ""
         val h = handle
         if (h == 0L) return null
+        guard?.let { runCatching { it.writeText(lastDiagnostics.format() + "\nLast step: transcribing on the chip") } }
         return try {
             val logMel = WhisperMel128.logMel(pcm, count)
             val quantMel = WhisperMel128.quantizeUint16(logMel)
             val tokens = NpuWhisperNative.decode(h, quantMel, promptFor(language))
             if (tokens == null) {
                 val err = runCatching { NpuWhisperNative.lastError() }.getOrDefault("decode failed")
-                lastDiagnostics = lastDiagnostics.copy(error = err.take(240).ifBlank { "decode failed" })
+                lastDiagnostics = lastDiagnostics.copy(error = err.ifBlank { "decode failed" },
+                    details = lastDiagnostics.details + logLines())
+                unavailable = true; release()
                 statusFlow.value = FALLBACK_MESSAGE
                 null
             } else {
@@ -128,9 +142,15 @@ internal class NpuWhisperRecognizer private constructor(
             }
         } catch (t: Throwable) {
             recordFailure(t)
+            unavailable = true; release()
             null
+        } finally {
+            guard?.delete()
         }
     }
+
+    /** False once a transcription failed: the chip is then left alone until Compare with my server tries again. */
+    val usable get() = handle != 0L
 
     fun release() {
         val h = handle
@@ -176,7 +196,7 @@ internal class NpuWhisperRecognizer private constructor(
         }
 
         private fun recordFailure(t: Throwable, qnnFound: Boolean = lastDiagnostics.qnnFound) {
-            val msg = "${t.javaClass.simpleName}: ${t.message?.take(240) ?: "unknown error"}"
+            val msg = "${t.javaClass.simpleName}: ${t.message ?: "unknown error"}"
             lastDiagnostics = lastDiagnostics.copy(qnnFound = qnnFound, error = msg)
             statusFlow.value = FALLBACK_MESSAGE
         }
@@ -188,22 +208,60 @@ internal class NpuWhisperRecognizer private constructor(
                 intArrayOf(TOKEN_SOT)
             }
 
+        /** One way to start the chip: its name in the report and the QNN plugin's options. */
+        internal class Attempt(val name: String, val options: Map<String, String>)
+
+        /** Tried in order until one opens, so one tap on a phone settles which of them works. */
+        internal fun attempts(htp: String) = listOf(
+            Attempt("standard", mapOf("backend_path" to htp, "htp_performance_mode" to "burst")),
+            Attempt("no performance mode", mapOf("backend_path" to htp)),
+            Attempt("Snapdragon 8 Elite named", mapOf("backend_path" to htp, "soc_model" to "69", "htp_arch" to "79")),
+            Attempt("library found by name", mapOf("backend_type" to "htp")),
+        )
+
+        private fun logLines() = runCatching { NpuWhisperNative.takeLog() }.getOrDefault("")
+            .lines().filter { it.isNotBlank() }.distinct().map { "  log $it" }
+
+        /** Set when the chip couldn't start: dictation then goes straight to the normal model instead of waiting
+         * for the same failure each time. Compare with my server tries again ([retry]). */
+        @Volatile private var unavailable = false
+        fun retry(app: Context) { unavailable = false; runCatching { guardFile(app).delete() } }
+
+        /** There while the chip is at work, holding the report so far. Found at the start, the process died in the
+         * chip's own code: Hex then leaves the chip alone, so the keyboard keeps working. */
+        private fun guardFile(app: Context) = File(app.noBackupFilesDir, "ai-chip-at-work.txt")
+
+        /** "ok" when Android lets this app load the library, else the loader's own words. */
+        private fun loads(load: () -> Unit) = try { load(); "ok" } catch (t: Throwable) { t.message ?: t.javaClass.simpleName }
+
+        private fun fail(diagnostics: Diagnostics): NpuWhisperRecognizer? {
+            lastDiagnostics = diagnostics
+            unavailable = true
+            statusFlow.value = FALLBACK_MESSAGE
+            return null
+        }
+
         fun open(app: Context, bundle: NpuWhisperStore.Bundle): NpuWhisperRecognizer? {
+            if (unavailable) return null
             val chip = chipSummary()
-            val start = System.nanoTime()
+            val guard = guardFile(app)
+            val details = ArrayList<String>()
+            var qnnFound = false
+            // The file stays, so the next start leaves the chip alone too, until Compare with my server tries again.
+            if (guard.isFile) return fail(Diagnostics(chip, false,
+                error = "Hex stopped while the AI chip was at work. Report from then:",
+                details = runCatching { guard.readLines() }.getOrDefault(emptyList())))
             return try {
+                details += "Hex ${BuildConfig.VERSION_NAME}, ${Build.MODEL}, Android ${Build.VERSION.SDK_INT} (${Build.DISPLAY})"
                 val nativeDir = app.applicationInfo.nativeLibraryDir
                 val qnnEpLib = File(nativeDir, "libonnxruntime_providers_qnn.so")
                 val qnnHtpLib = File(nativeDir, "libQnnHtp.so")
-                if (!qnnEpLib.isFile || !qnnHtpLib.isFile) {
-                    lastDiagnostics = Diagnostics(
-                        chip = chip,
-                        qnnFound = false,
-                        error = "QNN native libraries missing in nativeLibraryDir.",
-                    )
-                    statusFlow.value = FALLBACK_MESSAGE
-                    return null
-                }
+                for (name in listOf("libonnxruntime_providers_qnn.so", "libQnnHtp.so", "libQnnHtpV79Stub.so", "libQnnHtpV79Skel.so", "libQnnSystem.so"))
+                    details += "File $name: " + File(nativeDir, name).let { if (it.isFile) "${it.length()} bytes" else "missing" }
+                for (folder in listOfNotNull(bundle.encoderOnnx.parentFile, bundle.decoderOnnx.parentFile).distinct())
+                    folder.listFiles()?.sorted()?.filter { it.isFile }?.forEach { details += "File ${it.name}: ${it.length()} bytes" }
+                if (!qnnEpLib.isFile || !qnnHtpLib.isFile)
+                    return fail(Diagnostics(chip, false, error = "QNN native libraries missing in nativeLibraryDir.", details = details))
 
                 // Required so Hexagon FastRPC can load libQnnHtpV79Skel.so from nativeLibraryDir.
                 runCatching {
@@ -214,47 +272,52 @@ internal class NpuWhisperRecognizer private constructor(
                     )
                 }
 
-                if (!NpuWhisperNative.ensureLoaded()) {
-                    lastDiagnostics = Diagnostics(
-                        chip = chip,
-                        qnnFound = false,
-                        error = "Couldn’t load libhexnpu.so.",
-                    )
-                    statusFlow.value = FALLBACK_MESSAGE
-                    return null
-                }
+                if (!NpuWhisperNative.ensureLoaded())
+                    return fail(Diagnostics(chip, false, error = "Couldn’t load libhexnpu.so.", details = details))
+                details += "ONNX Runtime ${NpuWhisperNative.runtimeVersion()}, QNN plugin 2.7.0, QNN 2.51.0"
 
-                val handle = NpuWhisperNative.open(
-                    qnnEpLib.absolutePath,
-                    qnnHtpLib.absolutePath,
-                    bundle.encoderOnnx.absolutePath,
-                    bundle.decoderOnnx.absolutePath,
-                )
-                val qnnFound = runCatching { NpuWhisperNative.qnnFound() }.getOrDefault(false)
-                if (handle == 0L) {
-                    val err = runCatching { NpuWhisperNative.lastError() }.getOrDefault("open failed")
-                    lastDiagnostics = Diagnostics(
-                        chip = chip,
-                        qnnFound = qnnFound,
-                        error = err.take(240).ifBlank { "open failed" },
-                    )
-                    statusFlow.value = FALLBACK_MESSAGE
-                    return null
-                }
+                fun working(step: String) = guard.writeText(
+                    Diagnostics(chip, qnnFound, details = details).format() + "\nLast step: $step")
+                working("loading the chip’s libraries")
+                details += "Load libcdsprpc.so: ${loads { System.loadLibrary("cdsprpc") }}"
+                for (name in listOf("libQnnSystem.so", "libQnnHtp.so", "libQnnHtpV79Stub.so"))
+                    details += "Load $name: ${loads { System.load(File(nativeDir, name).path) }}"
 
-                val tokenizer = TiktokenDecoder.load(bundle.tiktoken)
-                val elapsedMs = (System.nanoTime() - start) / 1_000_000L
-                lastDiagnostics = Diagnostics(chip = chip, qnnFound = true, loadMs = elapsedMs)
-                statusFlow.value = null
-                NpuWhisperRecognizer(handle, tokenizer, elapsedMs)
+                val errors = LinkedHashSet<String>()
+                for ((index, attempt) in attempts(qnnHtpLib.absolutePath).withIndex()) {
+                    val label = "Attempt ${index + 1} (${attempt.name})"
+                    working(label)
+                    NpuWhisperNative.takeLog()
+                    val start = System.nanoTime()
+                    val handle = NpuWhisperNative.open(
+                        qnnEpLib.absolutePath,
+                        bundle.encoderOnnx.absolutePath,
+                        bundle.decoderOnnx.absolutePath,
+                        attempt.options.keys.toTypedArray(),
+                        attempt.options.values.toTypedArray(),
+                    )
+                    val elapsedMs = (System.nanoTime() - start) / 1_000_000L
+                    qnnFound = NpuWhisperNative.qnnFound()
+                    if (handle == 0L) {
+                        val error = NpuWhisperNative.lastError().ifBlank { "open failed" }
+                        errors += error
+                        details += "$label: failed after $elapsedMs ms: $error"
+                        details += logLines()
+                        continue
+                    }
+                    details += "$label: opened in $elapsedMs ms"
+                    details += logLines()
+                    val tokenizer = try { TiktokenDecoder.load(bundle.tiktoken) }
+                        catch (t: Throwable) { NpuWhisperNative.close(handle); throw t }
+                    lastDiagnostics = Diagnostics(chip = chip, qnnFound = true, loadMs = elapsedMs, details = details)
+                    statusFlow.value = null
+                    return NpuWhisperRecognizer(handle, tokenizer, elapsedMs, guard)
+                }
+                fail(Diagnostics(chip, qnnFound, error = errors.joinToString(" | "), details = details))
             } catch (t: Throwable) {
-                lastDiagnostics = Diagnostics(
-                    chip = chip,
-                    qnnFound = false,
-                    error = "${t.javaClass.simpleName}: ${t.message?.take(240) ?: "load failed"}",
-                )
-                statusFlow.value = FALLBACK_MESSAGE
-                null
+                fail(Diagnostics(chip, qnnFound, error = "${t.javaClass.simpleName}: ${t.message ?: "load failed"}", details = details))
+            } finally {
+                guard.delete()
             }
         }
     }

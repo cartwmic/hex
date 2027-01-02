@@ -40,6 +40,10 @@
          a tap types it at the cursor; the words are never shown. Its ✕ for TalkBack. -->
     <string name="keyboard_kept">Insert dictation</string>
     <string name="keyboard_kept_discard">Discard dictation</string>
+    <!-- The same in a word, for a strip too narrow for the whole label. -->
+    <string name="keyboard_undo_short">Undo</string>
+    <string name="keyboard_kept_short">Insert</string>
+    <string name="keyboard_retry_short">Retry</string>
     <string name="keyboard_retry_dictation">No speech heard · Retry</string>
     <string name="keyboard_retry_discard">Discard recording</string>
     <string name="keyboard_pane">Hex keyboard, %1$s</string>

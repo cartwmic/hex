@@ -26,6 +26,12 @@
     <string name="keyboard_undo_dictation">Отменить вставку диктовки</string>
     <string name="keyboard_kept">Вставить диктовку</string>
     <string name="keyboard_kept_discard">Удалить диктовку</string>
+    <!-- The same in a word, for a strip too narrow for the whole label. -->
+    <string name="keyboard_undo_short">Отменить</string>
+    <string name="keyboard_kept_short">Вставить</string>
+    <string name="keyboard_retry_short">Повторить</string>
+    <string name="keyboard_retry_dictation">Речь не услышана · Повторить</string>
+    <string name="keyboard_retry_discard">Удалить запись</string>
     <string name="keyboard_pane">Клавиатура Hex, %1$s</string>
     <string name="keyboard_shift_on">Shift включён</string>
     <string name="keyboard_caps_lock_on">Caps Lock включён</string>

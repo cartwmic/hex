@@ -322,6 +322,7 @@ internal object SpeechModel {
     ): List<ParakeetClip>? {
         if (clips.isEmpty()) return emptyList()
         unload(); freeEnglish(); freeParakeetV3(); freeNpuWhisper()
+        NpuWhisperRecognizer.retry(app)
         val results = ArrayList<ParakeetClip>(clips.size)
         val clipTimes = ArrayList<Pair<String, Long>>(clips.size)
         for ((index, entry) in clips.withIndex()) {
@@ -427,7 +428,8 @@ internal object SpeechModel {
     private fun freeParakeetV3() { parakeetV3?.release(); parakeetV3 = null }
 
     private fun openNpuWhisper(app: Context): Boolean {
-        if (npuWhisper != null) return true
+        if (npuWhisper?.usable == true) return true
+        freeNpuWhisper()
         val bundle = NpuWhisperStore.verified(app) ?: return false
         if (shortOfMemory(app)) return false
         unload(); freeEnglish(); freeParakeetV3()

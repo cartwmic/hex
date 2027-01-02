@@ -26,6 +26,12 @@
     <string name="keyboard_undo_dictation">Diktat rückgängig machen</string>
     <string name="keyboard_kept">Diktat einfügen</string>
     <string name="keyboard_kept_discard">Diktat verwerfen</string>
+    <!-- The same in a word, for a strip too narrow for the whole label. -->
+    <string name="keyboard_undo_short">Rückgängig</string>
+    <string name="keyboard_kept_short">Einfügen</string>
+    <string name="keyboard_retry_short">Erneut</string>
+    <string name="keyboard_retry_dictation">Keine Sprache gehört · Erneut</string>
+    <string name="keyboard_retry_discard">Aufnahme verwerfen</string>
     <string name="keyboard_pane">Hex-Tastatur, %1$s</string>
     <string name="keyboard_shift_on">Umschalttaste aktiviert</string>
     <string name="keyboard_caps_lock_on">Feststelltaste aktiviert</string>

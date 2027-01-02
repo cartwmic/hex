@@ -27,6 +27,12 @@
     <string name="keyboard_undo_dictation">Dikteyi geri al</string>
     <string name="keyboard_kept">Dikteyi ekle</string>
     <string name="keyboard_kept_discard">Dikteyi at</string>
+    <!-- The same in a word, for a strip too narrow for the whole label. -->
+    <string name="keyboard_undo_short">Geri al</string>
+    <string name="keyboard_kept_short">Ekle</string>
+    <string name="keyboard_retry_short">Tekrar dene</string>
+    <string name="keyboard_retry_dictation">Konuşma duyulmadı · Tekrar dene</string>
+    <string name="keyboard_retry_discard">Kaydı at</string>
     <string name="keyboard_pane">Hex klavyesi, %1$s</string>
     <string name="keyboard_shift_on">Shift etkin</string>
     <string name="keyboard_caps_lock_on">Caps Lock etkin</string>
