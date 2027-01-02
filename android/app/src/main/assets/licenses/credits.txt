@@ -1,3 +1,5 @@
+Hex by Christopher Langton. MIT License (hex.txt). https://github.com/anomalyco/hex
+Hex Fold is an unofficial fork, not affiliated with Hex's author or with Qualcomm. https://github.com/cartwmic/hex
 Google BERT uncased L-2 H-128 A-2 weights and vocabulary, unmodified. Apache License 2.0 (apache-2.0.txt).
 https://huggingface.co/google/bert_uncased_L-2_H-128_A-2/tree/30b0a37ccaaa32f332884b96992754e246e48c5f
 Whisper model weights by OpenAI; Q5_1 conversion distributed by Georgi Gerganov. MIT.
@@ -10,9 +12,11 @@ ONNX Runtime (MIT). See sherpa-onnx.txt and cc-by-4.0.txt.
 Optional Whisper Turbo for AI chip (Dictation › On this phone): Whisper Large V3 Turbo weights by OpenAI (MIT) and
 multilingual.tiktoken vocabulary by OpenAI (MIT), quantized and compiled for Qualcomm Snapdragon 8 Elite via Qualcomm
 AI Hub Models (BSD-3-Clause); downloaded only when you ask. Runtime: ONNX Runtime Android 1.30.0 (MIT), ONNX Runtime
-QNN Execution Provider 2.7.0 (MIT), and Qualcomm QNN Runtime 2.51.0 (Qualcomm AI Model Hub License).
-See qnn-runtime-notice.txt.
-Silero VAD (silero_vad.onnx): speech activity detector by Silero Team, distributed via k2-fsa/sherpa-onnx. MIT.
+QNN Execution Provider 2.7.0 (MIT); see onnxruntime.txt. Qualcomm QNN Runtime 2.51.0, unmodified: Qualcomm's AI Stack
+License (qualcomm-ai-stack-license.txt), which its package carries; the package's page names Qualcomm's AI Model Hub License:
+https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf
+These Qualcomm files are not under Hex's MIT License. Notices: qnn-runtime-notice.txt.
+Silero VAD (silero_vad.onnx): speech activity detector by Silero Team, distributed via k2-fsa/sherpa-onnx. MIT. See transcribe.cpp.txt.
 transcribe.cpp by the transcribe.cpp authors, with ggml, miniz and Silero VAD code. MIT. See transcribe.cpp.txt.
 Kotlin and AndroidX: Apache License 2.0. LLVM libc++: Apache 2.0 with LLVM exceptions.
 The keyboard's emoji panel: the AndroidX emoji picker and Guava, by Google. Apache License 2.0.

@@ -79,7 +79,7 @@ THE SOFTWARE.
 
 ------------------------------------------------------------------------
 
-Silero VAD code, as vendored by transcribe.cpp (no Silero model is included).
+Silero VAD code, as vendored by transcribe.cpp and the model silero_vad.onnx.
 
 MIT License
 
