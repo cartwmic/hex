@@ -38,13 +38,19 @@ class ChipPathTest {
         println(NpuWhisperRecognizer.lastDiagnostics.format())
         assertNotNull(NpuWhisperRecognizer.lastDiagnostics.error, chip)
         val pcm = wavSamples(File("src/diagnostics/assets/speech-test.wav".replace("speech-test", "speed-test")).readBytes())!!
+        // A clip cut in the middle of a sentence makes Whisper guess a word, so the 5 s clip is judged only by what
+        // OpenAI's untouched model writes for it; the others must also match what was said.
+        val original = dir.resolve("original.txt").readLines().associate { it.substringBefore('\t').toInt() to it.substringAfter('\t') }
+        val wrong = mutableListOf<String>()
         for (clip in SpeechCompare.CLIPS) {
             val part = pcm.copyOf(minOf(clip.samples, pcm.size))
-            val text = chip!!.decode(part, part.size, DictationLanguage.English, clip.title)
-            println("${clip.title}: $text")
-            assertEquals(text, 0, SpeechCompare.wordErrors(clip.reference, text!!))
-            // Without a named language it finds the language itself.
-            assertEquals(0, SpeechCompare.wordErrors(clip.reference, chip.decode(part, part.size, DictationLanguage.entries.first { it != DictationLanguage.English })!!))
+            val expected = listOfNotNull(original.getValue(clip.samples), clip.reference.takeIf { clip.samples != 80_000 })
+            // The second language has no name here: it finds the language itself.
+            for (language in listOf(DictationLanguage.English, DictationLanguage.entries.first { it != DictationLanguage.English })) {
+                val text = chip!!.decode(part, part.size, language, clip.title)
+                println("${clip.title}, $language: $text")
+                for (want in expected) if (text == null || SpeechCompare.wordErrors(want, text) != 0) wrong += "${clip.title}, $language: '$text', wanted '$want'"
+            }
         }
         assertEquals("silence is not a crash", true, chip!!.decode(ShortArray(16_000), 16_000) != null)
         val report = NpuWhisperRecognizer.lastDiagnostics.format()
@@ -53,5 +59,6 @@ class ChipPathTest {
             assertTrue(said, said in report)
         assertFalse(File(app.noBackupFilesDir, "ai-chip-at-work.txt").exists())
         chip.release()
+        assertEquals(emptyList<String>(), wrong)
     }
 }

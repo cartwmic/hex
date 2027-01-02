@@ -11,7 +11,18 @@ if TINY:
         encoder_ffn_dim=256,decoder_ffn_dim=256,num_mel_bins=128,vocab_size=51866,max_source_positions=1500,max_target_positions=448)); c._attn_implementation='eager'
     w=WhisperForConditionalGeneration(c)
 else: w=WhisperForConditionalGeneration.from_pretrained('openai/whisper-large-v3-turbo',torch_dtype=torch.float32,attn_implementation='eager')
-w.eval(); w.config.return_dict=False; w.config.tie_word_embeddings=False; w.config.mask_neg=-100.0
+w.eval()
+if not TINY:  # what OpenAI's untouched model writes for the same clips, to judge ours by
+    import numpy as np,wave
+    from transformers import WhisperProcessor
+    p=WhisperProcessor.from_pretrained('openai/whisper-large-v3-turbo')
+    with wave.open('../../app/src/diagnostics/assets/speed-test.wav') as f:
+        assert (f.getframerate(),f.getnchannels(),f.getsampwidth())==(16000,1,2); pcm=np.frombuffer(f.readframes(f.getnframes()),'<i2').astype('float32')/32768
+    with open(out+'/original.txt','w') as f:
+        for n in (40000,80000,128000,176000):
+            ids=w.generate(p(pcm[:n],sampling_rate=16000,return_tensors='pt').input_features,language='en',task='transcribe',do_sample=False,num_beams=1)
+            text=p.batch_decode(ids,skip_special_tokens=True)[0].strip(); print('original',n,text,flush=True); f.write(f'{n}\t{text}\n')
+w.config.return_dict=False; w.config.tie_word_embeddings=False; w.config.mask_neg=-100.0
 plain=w.model.encoder; cross=[(l.encoder_attn.k_proj,l.encoder_attn.v_proj) for l in w.model.decoder.layers]
 class Enc(torch.nn.Module):
     """OpenAI's encoder, then each decoder layer's cross-attention keys and values, one head after another as the chip file has them."""
