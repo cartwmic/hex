@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
         refresh()
         ModelStore.localModels.keys.forEach { it.refresh(this) }
         ModelStore.english.refresh(this)
+        ly.anoma.hex.speech.ParakeetV3Store.refresh(this)
         setContent {
             HexTheme {
                 BackHandler(page == 2) { go(1) }

@@ -156,7 +156,9 @@ internal data class SpeechOptions(val style: Style, val spoken: DictationLanguag
                                    val fieldHints: List<String> = emptyList(),
                                    val server: ly.anoma.hex.ServerDestination? = null,
                                    /** The model a retry from the history asks for; null for the one chosen in Settings. */
-                                   val model: ModelStore? = null) {
+                                   val model: ModelStore? = null,
+                                   /** Optional on-device Parakeet TDT 0.6B v3 (int8 via sherpa-onnx). Off by default. */
+                                   val parakeetV3: Boolean = false) {
     /** The languages the standard model may write in, [spoken] first. */
     val languages get() = candidates.ifEmpty { listOf(spoken) }
     /** These options once the decode chose [heard] among [candidates]: the text is formatted and inserted in it, and it
@@ -314,6 +316,14 @@ internal class SpeechPreferences(private val context: Context) {
     val recordingLockOffered get() = prefs.getInt("recording_lock", 0) == 1
     fun offerRecordingLock() { if (prefs.getInt("recording_lock", 0) == 0) prefs.edit().putInt("recording_lock", 1).apply() }
     fun recordingLockSaid() = prefs.edit().putInt("recording_lock", 2).apply()
+    var parakeetV3: Boolean
+        get() = prefs.getBoolean("parakeetV3", false)
+        set(value) {
+            LocalSample.cancel()
+            if (parakeetV3 == value) return
+            prefs.edit().putBoolean("parakeetV3", value).apply()
+            Whisper.selection(true)
+        }
     var localModel: ModelStore
         get() {
             val file = prefs.getString("localModel", null)
@@ -321,8 +331,9 @@ internal class SpeechPreferences(private val context: Context) {
         }
         set(value) {
             LocalSample.cancel()
-            if (localModel == value) return
-            prefs.edit().putString("localModel", value.fileName).apply()
+            val changed = localModel != value || parakeetV3
+            if (!changed) return
+            prefs.edit().putString("localModel", value.fileName).putBoolean("parakeetV3", false).apply()
             Whisper.selection(true)
         }
     fun options(nextEnglish: Boolean?): SpeechOptions {
@@ -333,8 +344,9 @@ internal class SpeechPreferences(private val context: Context) {
         // Formatting forces the spellings in vocabulary. Learned words join it only when they carry a capital,
         // as iOS's spellings do; their other words are recognition hints alone.
         val vocabulary = forcedSpellings(terms, learned, learnFixes, translated)
+        val useV3 = parakeetV3 && !translated
         return SpeechOptions(style, spoken, clean, translated, lowercase, endWithPeriod, formatLists, spokenPunctuation,
-            vocabulary, fastEnglish && localModel == ModelStore.small, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
-            if (customVocabulary) wordReplacements else emptyList(), candidates)
+            vocabulary, fastEnglish && !useV3 && localModel == ModelStore.small, learned, learnFixes, recognitionHints(terms, learned, learnFixes, translated),
+            if (customVocabulary) wordReplacements else emptyList(), candidates, parakeetV3 = useV3)
     }
 }

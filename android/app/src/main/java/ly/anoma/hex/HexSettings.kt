@@ -402,7 +402,10 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     Page.Dictation -> {
                         Card {
                             val selected = remember(revision) { speech.localModel }
-                            LocalModels(selected, download) { speech.localModel = it }
+                            val parakeetSelected = remember(revision) { speech.parakeetV3 }
+                            LocalModels(selected, parakeetSelected, download,
+                                select = { speech.localModel = it },
+                                selectParakeet = { speech.parakeetV3 = it })
                             // Not while Automatic chooses among several languages: those dictations all use today's model.
                             // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
                             // true now: waiting for Wi-Fi, downloading, stopped, or in use.
@@ -1060,11 +1063,15 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     }
 }
 
-@Composable private fun LocalModels(selected: ModelStore, downloadSmall: () -> Unit, select: (ModelStore) -> Unit) {
+@Composable private fun LocalModels(selected: ModelStore, parakeetSelected: Boolean, downloadSmall: () -> Unit,
+                                    select: (ModelStore) -> Unit, selectParakeet: (Boolean) -> Unit) {
     val app = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val running by LocalSample.running.collectAsState()
     val results by LocalSample.results.collectAsState()
+    val comparing by ly.anoma.hex.speech.SpeechCompare.running.collectAsState()
+    val compareSummary by ly.anoma.hex.speech.SpeechCompare.summary.collectAsState()
+    val parakeetState by ly.anoma.hex.speech.ParakeetV3Store.state.collectAsState()
     DisposableEffect(Unit) { onDispose { LocalSample.cancel() } }
     Entry("On this phone", "Switch to Small to finish a pending dictation. Translation uses Small. Each timing uses the same 10 seconds of recorded speech.", noteLines = Int.MAX_VALUE)
     for ((store, name) in ModelStore.localModels) {
@@ -1079,7 +1086,7 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
         }
         val title = "Whisper $name · ${store.megabytes} MB"
         if (state == ModelStore.State.Ready) {
-            val active = selected == store
+            val active = !parakeetSelected && selected == store
             Entry(title, if (active) "Selected. $guidance" else guidance,
                 if (active) "✓" else "Use", { select(store) }, titleLines = 2, noteLines = 4)
             if (running == store) {
@@ -1094,7 +1101,7 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
                 Entry("Timing $name · ${elapsed}s", "Dictating or leaving this page cancels timing.",
                     "Cancel", { LocalSample.cancel() }, titleLines = 2, noteLines = 3)
             } else {
-                Entry("Time $name", results[store] ?: "Excludes model loading.", "", if (running != null) null else ({
+                Entry("Time $name", results[store] ?: "Excludes model loading.", "", if (running != null || comparing) null else ({
                     scope.launch(Dispatchers.Default) { LocalSample.run(app, store) }
                     Unit
                 }), titleLines = 2, noteLines = 4)
@@ -1122,6 +1129,42 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
             if (store != ModelStore.small && (state is ModelStore.State.Loading || state == ModelStore.State.WaitingForWifi))
                 Entry("Cancel download", action = { store.delete(app) })
         }
+    }
+    Rule()
+    val parakeetTitle = "Parakeet TDT 0.6B v3 · ${ly.anoma.hex.speech.ParakeetV3Store.megabytes} MB"
+    val parakeetGuidance = "Optional on-device model (NVIDIA CC BY 4.0, sherpa-onnx Apache 2.0). Fast and accurate for English."
+    if (parakeetState == ModelStore.State.Ready) {
+        Entry(parakeetTitle, if (parakeetSelected) "Selected. $parakeetGuidance" else parakeetGuidance,
+            if (parakeetSelected) "✓" else "Use", { selectParakeet(true) }, titleLines = 2, noteLines = 4)
+        Entry(
+            if (comparing) "Comparing with server…" else "Compare with my server",
+            compareSummary ?: "Runs built-in 2.5 s, 5 s, 8 s and 11 s samples cold and warm, showing text, wait seconds and errors for phone beside server.",
+            "",
+            if (comparing || running != null) null else ({
+                scope.launch(Dispatchers.Default) { ly.anoma.hex.speech.SpeechCompare.run(app) }
+                Unit
+            }),
+            titleLines = 2, noteLines = 20,
+        )
+        Entry("Remove Parakeet v3", action = if (comparing) null else ({
+            if (parakeetSelected) selectParakeet(false)
+            ly.anoma.hex.speech.ParakeetV3Store.delete(app)
+        }))
+    } else {
+        val action = modelAction(parakeetState)
+        val note = when (val progress = parakeetState) {
+            is ModelStore.State.Loading -> "Downloading ${progress.percent}%"
+            is ModelStore.State.Retry -> stringResource(fastEnglishProblem(progress.problem))
+            ModelStore.State.WaitingForWifi -> "Waiting for Wi-Fi"
+            else -> null
+        }
+        Entry(parakeetTitle, note ?: parakeetGuidance,
+            action?.let { stringResource(it) } ?: "", if (action == null) null else ({
+                if (parakeetState == ModelStore.State.WaitingForWifi) ly.anoma.hex.speech.ParakeetV3Store.useMobileData(app)
+                else ly.anoma.hex.speech.ParakeetV3Store.download(app)
+            }), titleLines = 2, noteLines = 4)
+        if (parakeetState is ModelStore.State.Loading || parakeetState == ModelStore.State.WaitingForWifi)
+            Entry("Cancel download", action = { ly.anoma.hex.speech.ParakeetV3Store.delete(app) })
     }
 }
 

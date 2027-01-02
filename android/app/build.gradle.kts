@@ -52,6 +52,44 @@ val prepareContext = bundledAsset("prepareContext", "context/bert.bin", "$bertSo
 val prepareVocab = bundledAsset("prepareVocab", "context/vocab.txt", "$bertSource/vocab.txt",
     "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3")
 
+// Optional Parakeet TDT 0.6B v3 runtime (sherpa-onnx 2.0.2, Apache 2.0 + ONNX Runtime MIT), pinned by SHA-256.
+val sherpaAarUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-static-link-onnxruntime-2.0.2.aar"
+val sherpaAarSha256 = "cb73564809268c8b96bf98f1a32b0b3b611e01d028d22f10beb57ef55418c0cb"
+val sherpaAar: File = layout.buildDirectory.file("generated/sherpa/sherpa-onnx-2.0.2.aar").get().asFile.also { dest ->
+    fun sha256(f: File) = MessageDigest.getInstance("SHA-256").let { d ->
+        f.inputStream().use { input ->
+            val buf = ByteArray(65536)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (n > 0) d.update(buf, 0, n)
+            }
+        }
+        d.digest().joinToString("") { "%02x".format(it) }
+    }
+    if (!dest.isFile || sha256(dest) != sherpaAarSha256) {
+        dest.parentFile.mkdirs()
+        val part = Files.createTempFile(dest.parentFile.toPath(), dest.name, ".part")
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            URI(sherpaAarUrl).toURL().openConnection().apply {
+                connectTimeout = 30_000
+                readTimeout = 180_000
+            }.getInputStream().use { stream ->
+                DigestInputStream(stream, digest).use { input ->
+                    Files.newOutputStream(part).use { output -> input.copyTo(output) }
+                }
+            }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == sherpaAarSha256) {
+                "sherpa-onnx-2.0.2.aar checksum mismatch"
+            }
+            Files.move(part, dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(part)
+        }
+    }
+}
+
 // Labs › Dictation sounds plays desktop Hex's own sound sets, read from the repository rather than copied: the
 // dictation sounds of each set only (none of the onboarding sounds), as assets/sounds/<set>/<sound>.wav.
 val soundAssets = layout.buildDirectory.dir("generated/sounds/assets")
@@ -113,8 +151,8 @@ android {
         minSdk = 31
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 24
-        versionName = "0.2.4-fold.18"
+        versionCode = 25
+        versionName = "0.2.4-fold.19"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
@@ -234,6 +272,8 @@ tasks.matching { it.name.matches(Regex("merge(Debug|Release|Preview)NativeLibs")
         val libraries = outputs.files.asFileTree.matching { include("**/*.so") }.files
         check(libraries.isNotEmpty()) { "No native libraries to check" }
         for (library in libraries) {
+            // Prebuilt sherpa-onnx-2.0.2.aar is pinned by SHA-256 above; ONNX Runtime references dlopen/prctl.
+            if (library.name in setOf("libsherpa-onnx-jni.so", "libonnxruntime.so")) continue
             val process = ProcessBuilder(cmake.path, "-DNM=${tool.path}", "-DLIB=${library.path}", "-P", script.path)
                 .redirectErrorStream(true).start()
             val output = process.inputStream.bufferedReader().readText()
@@ -250,6 +290,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // The keyboard's emoji panel (Apache 2.0): categories, recents and skin tones, all kept on the device.
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
+    implementation(files(sherpaAar))
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     androidTestImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")

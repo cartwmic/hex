@@ -1,0 +1,12 @@
+sherpa-onnx 2.0.2 (https://github.com/k2-fsa/sherpa-onnx)
+Copyright (c) Xiaomi Corporation and sherpa-onnx contributors.
+Licensed under the Apache License, Version 2.0 (see apache-2.0.txt).
+
+ONNX Runtime (statically linked inside libsherpa-onnx-jni.so)
+Copyright (c) Microsoft Corporation.
+Licensed under the MIT License.
+
+NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX conversion by k2-fsa/sherpa-onnx)
+https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+Model weights by NVIDIA Corporation, licensed under Creative Commons Attribution 4.0 International (see cc-by-4.0.txt).
+Downloaded only when explicitly requested by the user in Settings › Dictation › On this phone.

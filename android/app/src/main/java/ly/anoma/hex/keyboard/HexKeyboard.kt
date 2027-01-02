@@ -694,13 +694,15 @@ class HexKeyboard : InputMethodService() {
     internal val showsHistory get() = !engine.secure && getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != true
     /** Every way a kept recording can be transcribed again now: the downloaded models and the person's server. */
     internal fun retryChoices(): List<Pair<String, SpeechOptions>> {
-        val options = preferences.options(null).copy(translate = false, fastEnglish = false)
+        val options = preferences.options(null).copy(translate = false, fastEnglish = false, parakeetV3 = false)
         val models = ModelStore.localModels.filter { it.key == ModelStore.small || it.key.installed(this) != null }
             .map { (store, name) -> name to options.copy(model = store) }
+        val parakeetV3 = if (ly.anoma.hex.speech.ParakeetV3Store.installed(this) != null)
+            listOf(ly.anoma.hex.speech.PARAKEET_V3_NAME to options.copy(parakeetV3 = true, candidates = emptyList())) else emptyList()
         val faster = if (options.spoken == DictationLanguage.English && ModelStore.english.installed(this) != null)
             listOf(FASTER_NAME to options.copy(fastEnglish = true, candidates = emptyList())) else emptyList()
         val server = ly.anoma.hex.ServerSettingsStore.active(this)?.let { listOf(SERVER_NAME to options.copy(server = it)) }.orEmpty()
-        return server + models + faster
+        return server + parakeetV3 + models + faster
     }
     internal fun retry(id: String, options: SpeechOptions) = capture.retry(id, options)
     internal fun retrying(id: String) = capture.retrying(id)

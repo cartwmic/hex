@@ -101,6 +101,7 @@ internal const val PART_NOTE = "Part of this couldn’t be transcribed"
 internal const val STORAGE_NOTE = "Stopped: the phone’s storage is full"
 internal const val SERVER_NAME = "My server"
 internal const val FASTER_NAME = "Faster English"
+internal const val PARAKEET_V3_NAME = "Parakeet v3"
 /** A microphone left on without Android's notice: this long without speech ends a dictation as ✓ does. */
 private const val IDLE_MS = 300_000
 private const val RECOGNIZER_MS = 60_000
@@ -410,6 +411,7 @@ internal class MicCapture(
         val options = ticket.options
         return when {
             options.server != null -> SERVER_NAME
+            options.parakeetV3 -> PARAKEET_V3_NAME
             (ticket.spent?.ran ?: if (engineFor(options) == Engine.English) RanOn.Faster else RanOn.Standard) == RanOn.Faster -> FASTER_NAME
             else -> ModelStore.localModels[options.model ?: if (options.translate) ModelStore.small else SpeechPreferences(context).localModel] ?: "Small"
         }

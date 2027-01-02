@@ -4,6 +4,9 @@ Whisper model weights by OpenAI; Q5_1 conversion distributed by Georgi Gerganov.
 whisper.cpp and ggml by Georgi Gerganov and contributors. MIT.
 Faster English dictation (Labs): Parakeet TDT-CTC 110M model weights by NVIDIA, CC BY 4.0, converted to GGUF and
 quantized to 8 bits by the transcribe.cpp authors; downloaded only when you ask. See parakeet-model.txt.
+Optional Parakeet TDT 0.6B v3 (Dictation › On this phone): model weights by NVIDIA, CC BY 4.0, converted to int8 ONNX
+by the k2-fsa/sherpa-onnx project; downloaded only when you ask. Runtime: sherpa-onnx 2.0.2 (Apache License 2.0) and
+ONNX Runtime (MIT). See sherpa-onnx.txt and cc-by-4.0.txt.
 transcribe.cpp by the transcribe.cpp authors, with ggml, miniz and Silero VAD code. MIT. See transcribe.cpp.txt.
 Kotlin and AndroidX: Apache License 2.0. LLVM libc++: Apache 2.0 with LLVM exceptions.
 The keyboard's emoji panel: the AndroidX emoji picker and Guava, by Google. Apache License 2.0.
