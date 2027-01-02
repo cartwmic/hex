@@ -1,0 +1,593 @@
+{
+  "aihm_version": "0.1.dev1+g9b426b594",
+  "model_id": "whisper_large_v3_turbo_quantized",
+  "model_name": "Whisper-Large-V3-Turbo-Quantized",
+  "runtime": "RUNTIME_PRECOMPILED_QNN_ONNX",
+  "precision": "PRECISION_W8A16",
+  "tool_versions": {
+    "qairt": "2.51.0.260929181845",
+    "onnx_runtime": "1.30.0"
+  },
+  "model_files": [
+    {
+      "filename": "encoder_onnx/encoder.onnx",
+      "inputs": [
+        {
+          "name": "input_features",
+          "shape": [
+            1,
+            128,
+            3000
+          ],
+          "dtype": "DTYPE_UINT16",
+          "quantization_parameters": {
+            "scale": 4.746108970721252e-05,
+            "zero_point": 31605
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "k_cache_cross_0",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.12609827518463135,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_0",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.022534141317009926,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_cross_1",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.07086604833602905,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_1",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.01209748163819313,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_cross_2",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.06425176560878754,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_2",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.015134074725210667,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_cross_3",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.04914793744683266,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_3",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.029431624338030815,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        }
+      ]
+    },
+    {
+      "filename": "decoder_onnx/decoder.onnx",
+      "inputs": [
+        {
+          "name": "input_ids",
+          "shape": [
+            1,
+            1
+          ],
+          "dtype": "DTYPE_INT32",
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "attention_mask",
+          "shape": [
+            1,
+            1,
+            1,
+            200
+          ],
+          "dtype": "DTYPE_UINT16",
+          "quantization_parameters": {
+            "scale": 0.0015259021893143654,
+            "zero_point": 65535
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_0_in",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.018824122846126556,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_0_in",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.0032837488688528538,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_1_in",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.04913182184100151,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_1_in",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.00572530971840024,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_2_in",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.046853095293045044,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_2_in",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.007860284298658371,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_3_in",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.04553209990262985,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_3_in",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.013138889335095882,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_cross_0",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.12609827518463135,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_0",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.022534141317009926,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_cross_1",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.07086604833602905,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_1",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.01209748163819313,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_cross_2",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.06425176560878754,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_2",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.015134074725210667,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_cross_3",
+          "shape": [
+            20,
+            1,
+            64,
+            1500
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.04914793744683266,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_cross_3",
+          "shape": [
+            20,
+            1,
+            1500,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.029431624338030815,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "position_ids",
+          "shape": [
+            1
+          ],
+          "dtype": "DTYPE_INT32",
+          "io_type": "IO_TYPE_TENSOR"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logits",
+          "shape": [
+            1,
+            51866,
+            1,
+            1
+          ],
+          "dtype": "DTYPE_UINT16",
+          "quantization_parameters": {
+            "scale": 0.0007861469639465213,
+            "zero_point": 23109
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_0_out",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.018824122846126556,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_0_out",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.0032837488688528538,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_1_out",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.04913182184100151,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_1_out",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.00572530971840024,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_2_out",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.046853095293045044,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_2_out",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.007860284298658371,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "k_cache_self_3_out",
+          "shape": [
+            20,
+            1,
+            64,
+            199
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.04553209990262985,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        },
+        {
+          "name": "v_cache_self_3_out",
+          "shape": [
+            20,
+            1,
+            199,
+            64
+          ],
+          "dtype": "DTYPE_UINT8",
+          "quantization_parameters": {
+            "scale": 0.013138889335095882,
+            "zero_point": 128
+          },
+          "io_type": "IO_TYPE_TENSOR"
+        }
+      ]
+    }
+  ],
+  "supplementary_files": [
+    {
+      "filename": "encoder_onnx/encoder.bin",
+      "description": "QAIRT context loaded by encoder.onnx"
+    },
+    {
+      "filename": "decoder_onnx/decoder.bin",
+      "description": "QAIRT context loaded by decoder.onnx"
+    }
+  ],
+  "chipset_attributes": {
+    "name": "qualcomm-snapdragon-8-elite-for-galaxy",
+    "aliases": [
+      "qualcomm-snapdragon-8-elite-for-galaxy",
+      "sm8750-ac"
+    ],
+    "marketing_name": "qualcomm-snapdragon-8-elite-for-galaxy",
+    "world": "WEBSITE_WORLD_MOBILE",
+    "supports_fp16": true,
+    "htp_version": 79,
+    "soc_model": 69,
+    "reference_device": "Samsung Galaxy S25 (Family)",
+    "supports_weight_sharing": true
+  },
+  "use_case": "MODEL_USE_CASE_SPEECH_RECOGNITION"
+}

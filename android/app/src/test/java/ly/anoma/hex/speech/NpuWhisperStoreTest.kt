@@ -1,5 +1,6 @@
 package ly.anoma.hex.speech
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -78,5 +79,14 @@ class NpuWhisperStoreTest {
         val attempts = NpuWhisperRecognizer.attempts("/lib/libQnnHtp.so")
         assertEquals(4, attempts.size)
         for (a in attempts) assertEquals(a.name, 1, listOf("backend_path", "backend_type").count { it in a.options })
+    }
+
+    /** Whisper's own list ends in "= 50256", an entry with no text, which Java's decoder refuses. */
+    @Test fun aWordListEntryWithoutTextReads() {
+        val list = File.createTempFile("words", ".tiktoken")
+        try {
+            list.writeText("SGVsbG8= 10\nIQ== 11\n= 50256\n")
+            assertEquals("Hello!", TiktokenDecoder.load(list).decode(intArrayOf(10, 50256, 11)))
+        } finally { list.delete() }
     }
 }

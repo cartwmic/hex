@@ -41,7 +41,10 @@ internal object NpuWhisperNative {
 
     @JvmStatic external fun runtimeVersion(): String
 
-    @JvmStatic external fun decode(handle: Long, melUint16: ShortArray, promptTokens: IntArray): IntArray?
+    @JvmStatic external fun decode(handle: Long, melUint16: ShortArray, promptTokens: IntArray, numbers: Boolean): IntArray?
+
+    /** The last [decode] in numbers: each step's time, how it ended and, when asked for, the encoder's outputs. */
+    @JvmStatic external fun lastRun(): String
 
     @JvmStatic external fun close(handle: Long)
 
@@ -74,7 +77,8 @@ internal class TiktokenDecoder(private val vocab: Array<ByteArray?>) {
                     if (sp <= 0) continue
                     val id = line.substring(sp + 1).trim().toIntOrNull() ?: continue
                     if (id in 0 until VOCAB_BASE) {
-                        table[id] = b64.decode(line.substring(0, sp))
+                        // Java wants no "=" without letters before it, as Whisper's last entry has ("= 50256", no text).
+                        table[id] = b64.decode(line.substring(0, sp).trimEnd('='))
                     }
                 }
             }
@@ -121,15 +125,22 @@ internal class NpuWhisperRecognizer private constructor(
         }
     }
 
-    fun decode(pcm: ShortArray, count: Int, language: DictationLanguage = DictationLanguage.English): String? {
+    /** [clip] names a built-in clip: its numbers, and the public sample's text, then go into the report. */
+    fun decode(pcm: ShortArray, count: Int, language: DictationLanguage = DictationLanguage.English, clip: String? = null): String? {
         if (count <= 0) return ""
         val h = handle
         if (h == 0L) return null
         guard?.let { runCatching { it.writeText(lastDiagnostics.format() + "\nLast step: transcribing on the chip") } }
         return try {
+            val start = System.nanoTime()
             val logMel = WhisperMel128.logMel(pcm, count)
             val quantMel = WhisperMel128.quantizeUint16(logMel)
-            val tokens = NpuWhisperNative.decode(h, quantMel, promptFor(language))
+            val melMs = (System.nanoTime() - start) / 1_000_000L
+            val tokens = NpuWhisperNative.decode(h, quantMel, promptFor(language), numbers = clip != null)
+            val text = tokens?.let(tokenizer::decode)
+            if (clip != null) lastDiagnostics = lastDiagnostics.copy(details = lastDiagnostics.details +
+                "$clip: sound to picture $melMs ms, ${NpuWhisperNative.lastRun()}".lines().mapIndexed { i, l -> if (i == 0) l else "  $l" } +
+                "  text: ${text ?: "none"}")
             if (tokens == null) {
                 val err = runCatching { NpuWhisperNative.lastError() }.getOrDefault("decode failed")
                 lastDiagnostics = lastDiagnostics.copy(error = err.ifBlank { "decode failed" },
@@ -138,7 +149,7 @@ internal class NpuWhisperRecognizer private constructor(
                 statusFlow.value = FALLBACK_MESSAGE
                 null
             } else {
-                tokenizer.decode(tokens)
+                text
             }
         } catch (t: Throwable) {
             recordFailure(t)
@@ -283,6 +294,9 @@ internal class NpuWhisperRecognizer private constructor(
                 for (name in listOf("libQnnSystem.so", "libQnnHtp.so", "libQnnHtpV79Stub.so"))
                     details += "Load $name: ${loads { System.load(File(nativeDir, name).path) }}"
 
+                // Before the chip: a word list that can't be read must not look like the chip's fault.
+                working("reading the word list")
+                val tokenizer = TiktokenDecoder.load(bundle.tiktoken)
                 val errors = LinkedHashSet<String>()
                 for ((index, attempt) in attempts(qnnHtpLib.absolutePath).withIndex()) {
                     val label = "Attempt ${index + 1} (${attempt.name})"
@@ -307,8 +321,6 @@ internal class NpuWhisperRecognizer private constructor(
                     }
                     details += "$label: opened in $elapsedMs ms"
                     details += logLines()
-                    val tokenizer = try { TiktokenDecoder.load(bundle.tiktoken) }
-                        catch (t: Throwable) { NpuWhisperNative.close(handle); throw t }
                     lastDiagnostics = Diagnostics(chip = chip, qnnFound = true, loadMs = elapsedMs, details = details)
                     statusFlow.value = null
                     return NpuWhisperRecognizer(handle, tokenizer, elapsedMs, guard)

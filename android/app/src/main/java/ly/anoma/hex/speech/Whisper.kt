@@ -332,11 +332,11 @@ internal object SpeechModel {
             if (index == 0) {
                 val coldStart = System.nanoTime()
                 if (!openNpuWhisper(app)) return null
-                coldText = npuWhisper?.decode(pcm, pcm.size, DictationLanguage.English) ?: return null
+                coldText = npuWhisper?.decode(pcm, pcm.size, DictationLanguage.English, "$title, first run") ?: return null
                 coldMs = (System.nanoTime() - coldStart) / 1_000_000L
             }
             val warmStart = System.nanoTime()
-            val warmText = npuWhisper?.decode(pcm, pcm.size, DictationLanguage.English) ?: coldText ?: return null
+            val warmText = npuWhisper?.decode(pcm, pcm.size, DictationLanguage.English, title) ?: coldText ?: return null
             val warmMs = (System.nanoTime() - warmStart) / 1_000_000L
             results += ParakeetClip(coldMs, warmMs, warmText)
             clipTimes += title to warmMs

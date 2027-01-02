@@ -2,7 +2,9 @@
 #include <onnxruntime_c_api.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -20,6 +22,8 @@ OrtEnv* g_env = nullptr;
 bool g_qnn_registered = false;
 bool g_qnn_found = false;
 std::string g_last_error;
+// The last transcription in numbers, never its tokens: what each step took and whether the encoder gave a real signal.
+std::string g_last_run;
 
 // What ONNX Runtime and the QNN plugin log while a session opens. When the plugin's backend setup fails, ONNX
 // Runtime only logs the reason and reports a general "EPContext node ... not compatible" error, so the log is the
@@ -86,6 +90,34 @@ std::vector<std::string> to_strings(JNIEnv* env, jobjectArray array) {
     return out;
 }
 
+double ms_since(std::chrono::steady_clock::time_point t) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+}
+
+// An encoder output in numbers: its range and mean as stored (128 is zero), and the shares that are zero or cut off at
+// either end. A dead chip result is all one value; a wrongly scaled one is mostly cut off.
+std::string tensor_numbers(const OrtApi* api, const char* name, OrtValue* value) {
+    uint8_t* data = nullptr;
+    OrtTensorTypeAndShapeInfo* info = nullptr;
+    size_t count = 0;
+    if (OrtStatus* st = api->GetTensorMutableData(value, reinterpret_cast<void**>(&data))) { api->ReleaseStatus(st); return {}; }
+    if (OrtStatus* st = api->GetTensorTypeAndShape(value, &info)) { api->ReleaseStatus(st); return {}; }
+    if (OrtStatus* st = api->GetTensorShapeElementCount(info, &count)) { api->ReleaseStatus(st); count = 0; }
+    api->ReleaseTensorTypeAndShapeInfo(info);
+    if (!data || !count) return {};
+    size_t bins[256] = {0};
+    for (size_t i = 0; i < count; ++i) ++bins[data[i]];
+    int low = 0, high = 255;
+    while (!bins[low]) ++low;
+    while (!bins[high]) --high;
+    double sum = 0;
+    for (int i = 0; i < 256; ++i) sum += static_cast<double>(i) * bins[i];
+    char line[160];
+    std::snprintf(line, sizeof line, "\n%s: %d to %d, mean %.1f, zero %.1f%%, cut off %.1f%%", name, low, high, sum / count,
+                  100.0 * bins[128] / count, 100.0 * (bins[0] + bins[255]) / count);
+    return line;
+}
+
 void release_session(NpuSession* s) {
     if (!s) return;
     if (s->api) {
@@ -104,6 +136,13 @@ JNIEXPORT jstring JNICALL
 Java_ly_anoma_hex_speech_NpuWhisperNative_lastError(JNIEnv* env, jclass) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     return to_jstring(env, g_last_error);
+}
+
+// The last transcription in numbers.
+JNIEXPORT jstring JNICALL
+Java_ly_anoma_hex_speech_NpuWhisperNative_lastRun(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> lock(g_state_mutex);
+    return to_jstring(env, g_last_run);
 }
 
 // The log lines kept since the last call, one per line.
@@ -254,7 +293,9 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_decode(
     JNIEnv* jenv, jclass,
     jlong handle,
     jshortArray j_mel_u16,
-    jintArray j_prompt) {
+    jintArray j_prompt,
+    jboolean numbers) {
+    { std::lock_guard<std::mutex> lock(g_state_mutex); g_last_run.clear(); }
     auto* session = reinterpret_cast<NpuSession*>(handle);
     if (!session || !session->api || !session->encoder || !session->decoder || !j_mel_u16 || !j_prompt) {
         set_error("Invalid NPU session or inputs");
@@ -297,10 +338,14 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_decode(
         "k_cache_cross_3", "v_cache_cross_3",
     };
     OrtValue* enc_outs[8] = {nullptr};
+    const auto encoder_start = std::chrono::steady_clock::now();
     bool enc_ok = check_status(
         api,
         api->Run(session->encoder, nullptr, enc_in_names, &mel_tensor, 1, enc_out_names, 8, enc_outs),
         "RunEncoder");
+    const double encoder_ms = ms_since(encoder_start);
+    std::string tensors;
+    if (enc_ok && numbers) for (int i = 0; i < 8; ++i) tensors += tensor_numbers(api, enc_out_names[i], enc_outs[i]);
     api->ReleaseValue(mel_tensor);
     if (!enc_ok) {
         for (OrtValue* v : enc_outs) if (v) api->ReleaseValue(v);
@@ -379,6 +424,10 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_decode(
                           "CreatePosTensor");
     }
 
+    const auto decoder_start = std::chrono::steady_clock::now();
+    int steps = 0;
+    double first_ms = 0;
+    const char* ended = "at the length limit";
     int32_t last_token = -1;
     int repeat_count = 0;
     for (int step = 0; ok && step < kMaxDecodeLen - 1; ++step) {
@@ -400,6 +449,7 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_decode(
             api,
             api->Run(session->decoder, nullptr, dec_in_names, dec_ins, 19, dec_out_names, 9, dec_outs),
             "RunDecoder");
+        if (++steps == 1) first_ms = ms_since(decoder_start);
         if (!ok) {
             for (OrtValue* v : dec_outs) if (v) api->ReleaseValue(v);
             break;
@@ -428,9 +478,9 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_decode(
         if (!ok) break;
 
         if (step >= prompt_len - 1) {
-            if (best_id == kTokenEot) break;
+            if (best_id == kTokenEot) { ended = "with the end token"; break; }
             if (best_id == last_token) {
-                if (++repeat_count >= 12) break;
+                if (++repeat_count >= 12) { ended = "repeating one token"; break; }
             } else {
                 last_token = best_id;
                 repeat_count = 0;
@@ -443,6 +493,14 @@ Java_ly_anoma_hex_speech_NpuWhisperNative_decode(
         }
     }
 
+    {
+        char line[256];
+        std::snprintf(line, sizeof line, "encoder %.0f ms, decoder %d steps in %.0f ms (first %.0f ms), %d new tokens, ended %s",
+                      encoder_ms, steps, ms_since(decoder_start), first_ms, static_cast<int>(tokens.size()) - prompt_len,
+                      ok ? ended : "with an error");
+        std::lock_guard<std::mutex> lock(g_state_mutex);
+        g_last_run = line + tensors;
+    }
     if (id_tensor) api->ReleaseValue(id_tensor);
     if (mask_tensor) api->ReleaseValue(mask_tensor);
     if (pos_tensor) api->ReleaseValue(pos_tensor);
