@@ -1,0 +1,30 @@
+# Every native library the app ships, the licence file it needs in src/main/assets/licenses, and a line that file must
+# hold. The build fails for a library without an entry here: read its licence first, then add the text and the entry.
+# library | file | line
+libhexspeech.so | hex.txt | Copyright (c) 2026 Christopher Langton
+libhexspeech.so | whisper.cpp.txt | The ggml authors
+libhexspeech.so | libcxx.txt | LLVM
+libhexenglish.so | hex.txt | Copyright (c) 2026 Christopher Langton
+libhexenglish.so | transcribe.cpp.txt | MIT License
+libhexenglish.so | libcxx.txt | LLVM
+libhexnpu.so | hex.txt | Copyright (c) 2026 Christopher Langton
+libhexnpu.so | libcxx.txt | LLVM
+libandroidx.graphics.path.so | apache-2.0.txt | Apache License
+libsherpa-onnx-jni.so | sherpa-onnx.txt | sherpa-onnx contributors
+libsherpa-onnx-jni.so | apache-2.0.txt | Apache License
+libsherpa-onnx-jni.so | onnxruntime.txt | Copyright (c) Microsoft Corporation
+libsherpa-onnx-jni.so | mpl-2.0.txt | Mozilla Public License Version 2.0
+libonnxruntime.so | onnxruntime.txt | Copyright (c) Microsoft Corporation
+libonnxruntime.so | onnxruntime-notices-1.txt | Eigen
+libonnxruntime.so | mpl-2.0.txt | Mozilla Public License Version 2.0
+libonnxruntime4j_jni.so | onnxruntime.txt | Copyright (c) Microsoft Corporation
+libonnxruntime_providers_qnn.so | onnxruntime.txt | Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+libonnxruntime_providers_qnn.so | onnxruntime-qnn-notices.txt | Eigen
+libQnnHtp.so | qualcomm-ai-stack-license.txt | AI Stack License
+libQnnHtp.so | qnn-runtime-notice.txt | Qualcomm
+libQnnHtpV79Stub.so | qualcomm-ai-stack-license.txt | AI Stack License
+libQnnHtpV79Stub.so | qnn-runtime-notice.txt | Qualcomm
+libQnnHtpV79Skel.so | qualcomm-ai-stack-license.txt | AI Stack License
+libQnnHtpV79Skel.so | qnn-runtime-notice.txt | Qualcomm
+libQnnSystem.so | qualcomm-ai-stack-license.txt | AI Stack License
+libQnnSystem.so | qnn-runtime-notice.txt | Qualcomm

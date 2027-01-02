@@ -347,12 +347,25 @@ tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, prepareContext
 // nothing exported but JNI entry points.
 tasks.matching { it.name.matches(Regex("merge(Debug|Release|Preview)NativeLibs")) }.configureEach {
     val script = file("src/main/cpp/check-imports.cmake")
+    val licenceList = file("native-licences.txt")
+    val licences = file("src/main/assets/licenses")
+    inputs.file(licenceList)
+    inputs.dir(licences)
     val cmake = android.sdkDirectory.resolve("cmake/3.22.1/bin/cmake")
     val nm = android.ndkDirectory.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty().map { it.resolve("bin/llvm-nm") }
     doLast {
         val tool = nm.first { it.canExecute() }
         val libraries = outputs.files.asFileTree.matching { include("**/*.so") }.files
         check(libraries.isNotEmpty()) { "No native libraries to check" }
+        // Version 22 shipped libraries whose licence texts were not in the app.
+        val needs = licenceList.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { line -> line.split("|").map(String::trim) }
+        for (library in libraries) {
+            val texts = needs.filter { it[0] == library.name }
+            check(texts.isNotEmpty()) { "${library.name} has no licence text in the app: see native-licences.txt" }
+            for ((_, name, line) in texts) check(licences.resolve(name).let { it.isFile && line in it.readText() }) {
+                "${library.name} needs \"$line\" in assets/licenses/$name"
+            }
+        }
         for (library in libraries) {
             // Prebuilt sherpa-onnx-2.0.2.aar (pinned by SHA-256 above) and Maven ONNX Runtime / QNN Runtime
             // reference dlopen/prctl and export their C/QNN runtime symbols.
