@@ -36,6 +36,24 @@ class SwipeLmTest {
         assertEquals("word", clearGain[1].text)
     }
 
+    @Test fun rerankRequiresLanguageModelPreferenceOverTopOne() {
+        // Runner-up beats combined score by 0.80 nats solely because wLm reduces the unigram prior,
+        // while the LM only prefers it by +0.21 nats (< 0.5 minLmGain): top-1 must stay "due".
+        val closeLm = listOf(
+            SwipeDecoder.Candidate("due", cost = 12.26, lmCost = 9.17),
+            SwipeDecoder.Candidate("die", cost = 12.30, lmCost = 10.29),
+        )
+        val guarded = SwipeLmRerank.rerank(closeLm, floatArrayOf(-10.15f, -9.94f))
+        assertEquals("due", guarded.first().text)
+
+        // Runner-up loses in LM (-0.57 nats) despite winning combined via spatial/prior shift: top-1 stays "car".
+        val worseLm = listOf(
+            SwipeDecoder.Candidate("car", cost = 10.0, lmCost = 5.0),
+            SwipeDecoder.Candidate("cat", cost = 10.4, lmCost = 8.0),
+        )
+        assertEquals("car", SwipeLmRerank.rerank(worseLm, floatArrayOf(-7.0f, -7.57f)).first().text)
+    }
+
     @Test fun rerankFailsClosedOnNonFiniteLogProbs() {
         val cands = listOf(
             SwipeDecoder.Candidate("world", cost = 8.0, lmCost = 3.0),

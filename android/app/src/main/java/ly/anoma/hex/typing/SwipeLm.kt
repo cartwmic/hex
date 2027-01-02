@@ -14,15 +14,18 @@ internal object SwipeLmRerank {
     const val DEFAULT_W_LM = 0.4
     const val DEFAULT_ALPHA = 0.8
     const val DEFAULT_MARGIN = 0.5
+    const val DEFAULT_MIN_LM_GAIN = 0.5
 
     /** Reorders [candidates] using causal LM [logProbs] (ln P(candidate | prefix)).
-     * Candidate 0 is replaced as top-1 only when the best runner-up beats it by at least [margin] nats. */
+     * Candidate 0 is replaced as top-1 only when the best runner-up beats it by at least [margin] nats
+     * overall AND the language model itself prefers the runner-up by at least [minLmGain] nats. */
     fun rerank(
         candidates: List<SwipeDecoder.Candidate>,
         logProbs: FloatArray,
         wLm: Double = DEFAULT_W_LM,
         alpha: Double = DEFAULT_ALPHA,
         margin: Double = DEFAULT_MARGIN,
+        minLmGain: Double = DEFAULT_MIN_LM_GAIN,
     ): List<SwipeDecoder.Candidate> {
         if (candidates.size < 2 || logProbs.size != candidates.size) return candidates
         if (logProbs.any { !it.isFinite() }) return candidates
@@ -36,7 +39,8 @@ internal object SwipeLmRerank {
         for (i in 1 until combined.size) {
             if (combined[i] < combined[bestIdx]) bestIdx = i
         }
-        val winner = if (bestIdx != 0 && (combined[0] - combined[bestIdx]) >= margin) bestIdx else 0
+        val lmGain = (logProbs[bestIdx] - logProbs[0]).toDouble()
+        val winner = if (bestIdx != 0 && (combined[0] - combined[bestIdx]) >= margin && lmGain >= minLmGain) bestIdx else 0
         val rest = (candidates.indices).filter { it != winner }.sortedBy { combined[it] }
         return buildList(candidates.size) {
             add(candidates[winner].copy(cost = combined[winner]))
