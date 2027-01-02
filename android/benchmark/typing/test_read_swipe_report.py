@@ -70,14 +70,28 @@ class ReadSwipeReportTest(unittest.TestCase):
         self.assertIn("larger_lm_first", redacted)
 
     def test_parses_raw_swipes_tsv(self):
+        # Without counts.tsv: Right row weighted by SHARE=5 -> total = 5 + 1 = 6, marked estimated.
         parsed = rsr.parse_report_text(SAMPLE_TSV)
-        self.assertEqual(parsed.source_kind, "swipes_tsv")
+        self.assertEqual(parsed.source_kind, "swipes_tsv_estimated")
         self.assertEqual(len(parsed.modes), 1)
-        self.assertEqual(parsed.modes[0].total, 2)
+        self.assertEqual(parsed.modes[0].total, 6)
         self.assertEqual(parsed.modes[0].misread, 1)
         self.assertEqual(len(parsed.entries), 1)
         self.assertAlmostEqual(parsed.entries[0].start_off, 0.0, places=5)
         self.assertAlmostEqual(parsed.entries[0].end_off, 0.0, places=5)
+        formatted = rsr.format_report(rsr.analyze(parsed, self.lexicon), redact=True)
+        self.assertIn("WARNING: counts.tsv not supplied", formatted)
+
+        # With counts.tsv + lm.tsv: exact totals and LM timing.
+        exact = rsr.parse_swipes_tsv(
+            SAMPLE_TSV.splitlines(),
+            counts_lines=["since\t2027-01-02", "folded, one-handed\t99\t1\t0\t0"],
+            lm_text="40\t38\t2\n",
+        )
+        self.assertEqual(exact.source_kind, "swipes_tsv+counts_tsv")
+        self.assertEqual(exact.modes[0].total, 100)
+        self.assertEqual(exact.modes[0].misread, 1)
+        self.assertEqual(exact.swipe_lm, rsr.SwipeLmTiming(40, 38, 2))
 
 
 if __name__ == "__main__":

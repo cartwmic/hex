@@ -556,6 +556,13 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                             SwipeLmTiming()
                                         }
                                     }
+                                } else if (swipeLmState == ModelStore.State.Ready) {
+                                    Rule()
+                                    Entry("Swipe model on phone ($lmSize MB)", value = "Delete",
+                                        action = {
+                                            SwipeLm.unload()
+                                            ModelStore.swipeLm.delete(context)
+                                        })
                                 }
                             }
                             Rule(); Toggle(stringResource(R.string.settings_swear_words), stringResource(R.string.settings_swear_words_detail), swearWords) { typing.suggestSwearWords = it }

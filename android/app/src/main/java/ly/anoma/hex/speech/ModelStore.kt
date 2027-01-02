@@ -39,8 +39,8 @@ internal interface OfflineScreen
 
 /** Hex's network operation: an explicit, fixed model GET from Hex's own screens, each file pinned by revision, size and
  * SHA-256 ([small] from setup or Dictation settings, [english] from Labs or, with Labs › Pick the English model for this
- * phone, when Hex is opened). The keyboard never calls it. A wifiFirst download (both models, whoever asked) waits for
- * an unmetered network ([State.WaitingForWifi]) unless the person chooses mobile data. */
+ * phone, when Hex is opened, and [swipeLm] from Keyboard › Larger swipe language model). The keyboard never calls it.
+ * A wifiFirst download waits for an unmetered network ([State.WaitingForWifi]) unless the person chooses mobile data. */
 internal class ModelStore private constructor(private val name: String, private val size: Long, private val hash: String,
                                               private val url: String, private val extension: String,
                                               internal val wifiFirst: Boolean = false) {

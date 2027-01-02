@@ -522,10 +522,10 @@ struct SwipeLm::Impl {
             auto p_ids = encode(prefix);
             target.insert(target.end(), p_ids.begin(), p_ids.end());
         }
-        if (static_cast<int>(target.size()) > MAX_CTX - 48) {
+        if (static_cast<int>(target.size()) > MAX_CTX - 64) {
             std::vector<int32_t> trimmed;
             trimmed.push_back(bos_id);
-            const size_t keep = MAX_CTX - 49;
+            const size_t keep = MAX_CTX - 112;  // drop in chunks of ~48 tokens to avoid re-eval every swipe
             trimmed.insert(trimmed.end(), target.end() - keep, target.end());
             target.swap(trimmed);
         }
@@ -851,6 +851,7 @@ bool SwipeLm::score_candidates(const std::string &prefix,
             local_stats.cont_tokens += m;
             local_stats.cont_passes += 1;
             for (int k = 0; k < m; ++k) {
+                if (ids[k + 1] < 0 || ids[k + 1] >= impl_->n_vocab) return false;
                 out_logprobs[i] += log_softmax_at(logits.data() + static_cast<size_t>(k) * impl_->n_vocab,
                                                   impl_->n_vocab, ids[k + 1]);
             }
@@ -885,6 +886,9 @@ bool SwipeLm::score_candidates(const std::string &prefix,
         }
         if (!nodes.empty()) {
             const int m = static_cast<int>(nodes.size());
+            if (prefix_len + m > MAX_CTX) {
+                return score_candidates(prefix, candidates, out_logprobs, stats, true);
+            }
             const int n_kv = prefix_len + m;
             std::vector<int32_t> toks(m);
             std::vector<int32_t> pos(m);
@@ -909,6 +913,7 @@ bool SwipeLm::score_candidates(const std::string &prefix,
                 const auto &ids = cand_ids[i];
                 for (size_t k = 0; k < cand_node_idx[i].size(); ++k) {
                     const int u = cand_node_idx[i][k];
+                    if (ids[k + 1] < 0 || ids[k + 1] >= impl_->n_vocab) return false;
                     out_logprobs[i] += log_softmax_at(logits.data() + static_cast<size_t>(u) * impl_->n_vocab,
                                                       impl_->n_vocab, ids[k + 1]);
                 }
@@ -938,6 +943,21 @@ struct JniHandle {
     hexlm::SwipeLm lm;
     hexlm::ScoreStats last{};
 };
+
+bool jbytes_to_string(JNIEnv *env, jbyteArray arr, std::string &out) {
+    if (!arr) return false;
+    const jsize len = env->GetArrayLength(arr);
+    if (len < 0) return false;
+    if (len == 0) {
+        out.clear();
+        return true;
+    }
+    jbyte *bytes = env->GetByteArrayElements(arr, nullptr);
+    if (!bytes) return false;
+    out.assign(reinterpret_cast<const char *>(bytes), static_cast<size_t>(len));
+    env->ReleaseByteArrayElements(arr, bytes, JNI_ABORT);
+    return true;
+}
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -967,14 +987,12 @@ Java_ly_anoma_hex_typing_SwipeLm_nativeFree(JNIEnv *, jobject, jlong handle) {
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_ly_anoma_hex_typing_SwipeLm_nativePrepare(JNIEnv *env, jobject, jlong handle, jstring jprefix) {
+Java_ly_anoma_hex_typing_SwipeLm_nativePrepare(JNIEnv *env, jobject, jlong handle, jbyteArray jprefix) {
     try {
         auto *h = reinterpret_cast<JniHandle *>(handle);
         if (!h || !jprefix) return JNI_FALSE;
-        const char *cp = env->GetStringUTFChars(jprefix, nullptr);
-        if (!cp) return JNI_FALSE;
-        std::string prefix(cp);
-        env->ReleaseStringUTFChars(jprefix, cp);
+        std::string prefix;
+        if (!jbytes_to_string(env, jprefix, prefix)) return JNI_FALSE;
         return h->lm.prepare_prefix(prefix, &h->last) ? JNI_TRUE : JNI_FALSE;
     } catch (...) {
         return JNI_FALSE;
@@ -982,26 +1000,24 @@ Java_ly_anoma_hex_typing_SwipeLm_nativePrepare(JNIEnv *env, jobject, jlong handl
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL
-Java_ly_anoma_hex_typing_SwipeLm_nativeScore(JNIEnv *env, jobject, jlong handle, jstring jprefix, jobjectArray jcands) {
+Java_ly_anoma_hex_typing_SwipeLm_nativeScore(JNIEnv *env, jobject, jlong handle, jbyteArray jprefix, jobjectArray jcands) {
     try {
         auto *h = reinterpret_cast<JniHandle *>(handle);
         if (!h || !jprefix || !jcands) return nullptr;
-        const char *cp = env->GetStringUTFChars(jprefix, nullptr);
-        if (!cp) return nullptr;
-        std::string prefix(cp);
-        env->ReleaseStringUTFChars(jprefix, cp);
+        std::string prefix;
+        if (!jbytes_to_string(env, jprefix, prefix)) return nullptr;
         const jsize n = env->GetArrayLength(jcands);
         if (n < 2 || n > 16) return nullptr;
         std::vector<std::string> cands;
         cands.reserve(static_cast<size_t>(n));
         for (jsize i = 0; i < n; ++i) {
-            auto jstr = static_cast<jstring>(env->GetObjectArrayElement(jcands, i));
-            if (!jstr) return nullptr;
-            const char *cs = env->GetStringUTFChars(jstr, nullptr);
-            if (!cs) { env->DeleteLocalRef(jstr); return nullptr; }
-            cands.emplace_back(cs);
-            env->ReleaseStringUTFChars(jstr, cs);
-            env->DeleteLocalRef(jstr);
+            auto jarr = static_cast<jbyteArray>(env->GetObjectArrayElement(jcands, i));
+            if (!jarr) return nullptr;
+            std::string s;
+            const bool ok = jbytes_to_string(env, jarr, s);
+            env->DeleteLocalRef(jarr);
+            if (!ok) return nullptr;
+            cands.push_back(std::move(s));
         }
         std::vector<float> scores;
         if (!h->lm.score_candidates(prefix, cands, scores, &h->last, false)) return nullptr;

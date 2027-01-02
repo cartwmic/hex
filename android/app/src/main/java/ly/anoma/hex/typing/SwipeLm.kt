@@ -42,8 +42,11 @@ internal object SwipeLmRerank {
         val lmGain = (logProbs[bestIdx] - logProbs[0]).toDouble()
         val winner = if (bestIdx != 0 && (combined[0] - combined[bestIdx]) >= margin && lmGain >= minLmGain) bestIdx else 0
         val rest = (candidates.indices).filter { it != winner }.sortedBy { combined[it] }
+        // Keep returned costs monotone with the chosen order so downstream cost-based ranking (SwipeReader.ranked)
+        // never undoes a blocked promotion.
+        val winnerCost = if (winner == 0 && combined[0] >= combined[bestIdx]) combined[bestIdx] - 1e-6 else combined[winner]
         return buildList(candidates.size) {
-            add(candidates[winner].copy(cost = combined[winner]))
+            add(candidates[winner].copy(cost = winnerCost))
             for (i in rest) add(candidates[i].copy(cost = combined[i]))
         }
     }
@@ -94,9 +97,7 @@ internal object SwipeLm {
     private const val KEEP_MS = 120_000L
     private const val LIFT_TIMEOUT_MS = 50L
     private const val THREADS = 4
-
-    internal val stats = SwipeLmStats()
-    fun reportLine(): String? = stats.reportLine()
+    private const val MAX_CANDIDATES = 8
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Hex swipe LM").apply { isDaemon = true } }
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "Hex swipe LM idle").apply { isDaemon = true } }
@@ -104,13 +105,15 @@ internal object SwipeLm {
     @Volatile private var handle = 0L
     @Volatile private var loadedPath: String? = null
     @Volatile private var libraryLoaded = false
+    private val generation = AtomicInteger(0)
     private var idleUnload: ScheduledFuture<*>? = null
+    private val idleLock = Any()
     private val lock = Any()
 
     private external fun nativeLoad(path: String, threads: Int): Long
     private external fun nativeFree(handle: Long)
-    private external fun nativePrepare(handle: Long, prefix: String): Boolean
-    private external fun nativeScore(handle: Long, prefix: String, candidates: Array<String>): FloatArray?
+    private external fun nativePrepare(handle: Long, prefixUtf8: ByteArray): Boolean
+    private external fun nativeScore(handle: Long, prefixUtf8: ByteArray, candidatesUtf8: Array<ByteArray>): FloatArray?
     private external fun nativeTimings(handle: Long): DoubleArray?
 
     private fun ensureLibrary(): Boolean {
@@ -132,6 +135,7 @@ internal object SwipeLm {
         if (h != 0L) {
             handle = h
             loadedPath = file.absolutePath
+            scheduleIdleUnload()
         }
         return h
     }
@@ -144,28 +148,38 @@ internal object SwipeLm {
     }
 
     private fun scheduleIdleUnload() {
-        synchronized(lock) {
+        synchronized(idleLock) {
             idleUnload?.cancel(false)
             idleUnload = timer.schedule({ unload() }, KEEP_MS, TimeUnit.MILLISECONDS)
         }
     }
 
-    /** Warms the prefix KV cache off the main thread while the user's finger moves across the keys. */
+    /** Warms the model and prefix KV cache off the main thread while the user's finger moves across the keys. */
     fun prepare(context: Context, prefix: String) {
         if (prefix.isBlank()) return
         val file = ModelStore.swipeLm.installed(context) ?: return
+        val gen = generation.get()
+        val prefixBytes = prefix.toByteArray(Charsets.UTF_8)
         worker.execute {
-            val verified = ModelStore.swipeLm.verified(context) ?: return@execute
-            if (verified.absolutePath != file.absolutePath) return@execute
-            synchronized(lock) {
-                val h = openLocked(verified)
-                if (h != 0L) nativePrepare(h, prefix)
+            try {
+                if (generation.get() != gen) return@execute
+                val verified = ModelStore.swipeLm.verified(context) ?: return@execute
+                if (verified.absolutePath != file.absolutePath || generation.get() != gen) return@execute
+                synchronized(lock) {
+                    val h = openLocked(verified)
+                    if (h != 0L && generation.get() == gen) {
+                        nativePrepare(h, prefixBytes)
+                        scheduleIdleUnload()
+                    }
+                }
+            } catch (_: Throwable) {
+                // Never crash the IME process from background LM warming.
             }
-            scheduleIdleUnload()
         }
     }
 
-    /** Scores [candidates] against [prefix] if the model is installed and answers within [timeoutMs]. */
+    /** Scores [candidates] against [prefix] if the model is already warm and answers within [timeoutMs].
+     * On cold start, starts warming asynchronously and returns null immediately without stalling lift or counting a timeout. */
     fun rerankIfReady(
         context: Context,
         prefix: String,
@@ -175,44 +189,60 @@ internal object SwipeLm {
     ): List<SwipeDecoder.Candidate>? {
         if (prefix.isBlank() || candidates.size < 2) return null
         val file = ModelStore.swipeLm.installed(context) ?: return null
+        if (handle == 0L || loadedPath != file.absolutePath) {
+            prepare(context, prefix)
+            return null
+        }
+        val scored = if (candidates.size > MAX_CANDIDATES) candidates.take(MAX_CANDIDATES) else candidates
+        val gen = generation.incrementAndGet()
+        val prefixBytes = prefix.toByteArray(Charsets.UTF_8)
+        val candBytes = Array(scored.size) { scored[it].text.toByteArray(Charsets.UTF_8) }
         val future = worker.submit<FloatArray?> {
-            val verified = ModelStore.swipeLm.verified(context) ?: return@submit null
-            if (verified.absolutePath != file.absolutePath) return@submit null
-            synchronized(lock) {
-                val h = openLocked(verified)
-                if (h == 0L) return@submit null
-                nativeScore(h, prefix, candidates.map { it.text }.toTypedArray())
+            try {
+                if (generation.get() != gen) return@submit null
+                synchronized(lock) {
+                    val h = handle
+                    if (h == 0L || loadedPath != file.absolutePath || generation.get() != gen) return@submit null
+                    val scores = nativeScore(h, prefixBytes, candBytes)
+                    scheduleIdleUnload()
+                    scores
+                }
+            } catch (_: Throwable) {
+                null
             }
         }
         return try {
             val logProbs = future.get(timeoutMs, TimeUnit.MILLISECONDS)
             if (logProbs == null) {
-                stats.recordOtherFallback()
                 onOutcome?.invoke(SwipeLmOutcome.Fallback)
                 return null
             }
-            stats.recordInTime()
             onOutcome?.invoke(SwipeLmOutcome.InTime)
-            scheduleIdleUnload()
-            SwipeLmRerank.rerank(candidates, logProbs)
+            val reranked = SwipeLmRerank.rerank(scored, logProbs)
+            if (candidates.size > MAX_CANDIDATES) reranked + candidates.drop(MAX_CANDIDATES) else reranked
         } catch (_: TimeoutException) {
-            stats.recordTimeout()
+            future.cancel(false)
+            generation.incrementAndGet()
             onOutcome?.invoke(SwipeLmOutcome.TimedOut)
             null
         } catch (_: Exception) {
-            stats.recordOtherFallback()
+            future.cancel(false)
             onOutcome?.invoke(SwipeLmOutcome.Fallback)
             null
         }
     }
 
     fun unload() {
-        synchronized(lock) {
+        synchronized(idleLock) {
             idleUnload?.cancel(false)
             idleUnload = null
         }
+        generation.incrementAndGet()
         worker.execute {
-            synchronized(lock) { freeLocked() }
+            try {
+                synchronized(lock) { freeLocked() }
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -228,34 +258,39 @@ internal object SwipeLm {
             "the cook poured in the" to arrayOf("milk", "silk", "mill", "mild", "mint", "mist", "mile", "mine"),
             "please let me know if you" to arrayOf("can", "car", "cat", "call", "came", "care", "case", "cast"),
             "i will be there in about" to arrayOf("five", "fine", "fire", "file", "fill", "find", "firm", "fit"),
-        )
+        ).map { (p, cs) -> p.toByteArray(Charsets.UTF_8) to Array(cs.size) { cs[it].toByteArray(Charsets.UTF_8) } }
         return try {
             worker.submit<SwipeLmSample?> {
-                synchronized(lock) {
-                    val h = openLocked(verified)
-                    if (h == 0L) return@submit null
-                    val times = ArrayList<Double>(examples.size * 2)
-                    var lastMeta: DoubleArray? = null
-                    for ((pref, cands) in examples) {
-                        if (!nativePrepare(h, pref)) return@submit null
-                        if (nativeScore(h, pref, cands) == null) return@submit null
-                    }
-                    repeat(2) {
+                try {
+                    synchronized(lock) {
+                        val h = openLocked(verified)
+                        if (h == 0L) return@submit null
+                        val times = ArrayList<Double>(examples.size * 2)
+                        var lastMeta: DoubleArray? = null
                         for ((pref, cands) in examples) {
                             if (!nativePrepare(h, pref)) return@submit null
                             if (nativeScore(h, pref, cands) == null) return@submit null
-                            val t = nativeTimings(h) ?: return@submit null
-                            times += t[2]
-                            lastMeta = t
                         }
+                        repeat(2) {
+                            for ((pref, cands) in examples) {
+                                if (!nativePrepare(h, pref)) return@submit null
+                                if (nativeScore(h, pref, cands) == null) return@submit null
+                                val t = nativeTimings(h) ?: return@submit null
+                                times += t[2]
+                                lastMeta = t
+                            }
+                        }
+                        scheduleIdleUnload()
+                        times.sort()
+                        val meta = lastMeta ?: return@submit null
+                        val med = times[times.size / 2]
+                        val p95 = times[((times.size - 1) * 0.95).toInt()]
+                        SwipeLmSample(med, p95, meta[6], meta[7], meta[8])
                     }
-                    times.sort()
-                    val meta = lastMeta ?: return@submit null
-                    val med = times[times.size / 2]
-                    val p95 = times[((times.size - 1) * 0.95).toInt()]
-                    SwipeLmSample(med, p95, meta[6], meta[7], meta[8])
+                } catch (_: Throwable) {
+                    null
                 }
-            }.get(60, TimeUnit.SECONDS).also { scheduleIdleUnload() }
+            }.get(60, TimeUnit.SECONDS)
         } catch (_: Exception) {
             null
         }

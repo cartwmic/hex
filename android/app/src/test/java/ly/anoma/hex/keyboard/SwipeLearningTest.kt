@@ -78,6 +78,7 @@ class SwipeLearningTest {
             SwipeSample(SwipeSign.Right, w, w, 0, "2027-01-02", path)
         }
         val result = SwipeLearning.replay(samples, reader, minSamplesToEngage = 10)
+        assertEquals(words.size * SwipeLog.SHARE, result.evaluated)
         assertEquals(0, result.spoiled)
         assertEquals(result.baseTop1, result.learnedTop1)
     }

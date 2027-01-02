@@ -142,6 +142,7 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
     @Volatile private var cleared = 0
     private val swipes get() = File(dir, "swipes.tsv")
     private val totals get() = File(dir, "counts.tsv")
+    private val lmTotals get() = File(dir, "lm.tsv")
 
     @Synchronized private fun load() {
         if (loaded) return
@@ -149,16 +150,18 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
         runCatching { swipes.forEachLine { line -> lines++; SwipeSample.read(line)?.let(samples::add) } }
         runCatching { totals.forEachLine { line ->
             val f = line.split('\t')
-            when {
-                f[0] == "since" -> since = f[1]
-                f[0] == "lm" && f.size >= 4 -> {
-                    lmTried = f[1].toInt()
-                    lmInTime = f[2].toInt()
-                    lmTimedOut = f[3].toInt()
-                }
-                else -> counts[f[0]] = IntArray(SwipeSign.entries.size) { f[it + 1].toInt() }
-            }
+            if (f[0] == "since") since = f[1] else counts[f[0]] = IntArray(SwipeSign.entries.size) { f[it + 1].toInt() }
         } }
+        runCatching {
+            if (lmTotals.isFile) {
+                val f = lmTotals.readText().trim().split('\t')
+                if (f.size >= 3) {
+                    lmTried = f[0].toInt()
+                    lmInTime = f[1].toInt()
+                    lmTimedOut = f[2].toInt()
+                }
+            }
+        }
     }
 
     /** Records one attempt of the optional larger swipe language model alongside the swipe report totals. */
@@ -173,16 +176,17 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
                 SwipeLmOutcome.TimedOut -> lmTimedOut++
                 SwipeLmOutcome.Fallback -> Unit
             }
-            if (counts.isNotEmpty()) runCatching { writeTotals() }
+            if (counts.isNotEmpty()) runCatching { writeLmTotals() }
         } }
     }
 
     private fun writeTotals() {
-        val rows = ArrayList<String>(counts.size + 2)
-        rows += "since\t$since"
-        if (lmTried > 0) rows += "lm\t$lmTried\t$lmInTime\t$lmTimedOut"
-        for ((mode, n) in counts) rows += mode + "\t" + n.joinToString("\t")
-        replace(totals, rows)
+        replace(totals, listOf("since\t$since") + counts.map { (mode, n) -> mode + "\t" + n.joinToString("\t") })
+        if (lmTried > 0) writeLmTotals()
+    }
+
+    private fun writeLmTotals() {
+        replace(lmTotals, listOf("$lmTried\t$lmInTime\t$lmTimedOut"))
     }
 
     private fun add(sign: SwipeSign, word: String, became: String, place: Int, path: SwipePath) {

@@ -180,9 +180,13 @@ class SwipeLogTest {
         log.recordLm(SwipeLmOutcome.InTime)
         val expected = "Larger swipe language model: 3 swipes tried, 2 in time, 1 over 50 ms (old way answered)."
         assertTrue(expected in log.report("24")!!)
+        // LM counts live in lm.tsv, not counts.tsv, so older versions reading counts.tsv never break.
+        assertFalse("lm\t" in File(folder.root, "swipes/counts.tsv").readText())
+        assertTrue(File(folder.root, "swipes/lm.tsv").isFile)
         val again = SwipeLog(File(folder.root, "swipes"), { it.run() }, Always) { "later" }
         assertTrue(expected in again.report("24")!!)
         again.clear()
         assertNull(again.report("24"))
+        assertFalse(File(folder.root, "swipes/lm.tsv").exists())
     }
 }

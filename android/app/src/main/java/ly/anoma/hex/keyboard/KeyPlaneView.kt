@@ -1214,15 +1214,16 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         if (st == null || s == null) return
         val grid = geometry() ?: run { ime.engine.cancelSwipe(); return }
         val decoded = s.reader.decode(st.xs, st.ys, st.ts, st.count, swipeGrid(grid), s.previous, 8)
-        val reranked = ime.engine.rerankSwipe(decoded.candidates)
-        val readings = s.reader.ranked(reranked)
         val letter = key?.let { slidTap(st, it, grid) }
-        if (key != null && letter != null && readings.firstOrNull()?.let { startsAndEnds(it, letter) } != true) {
-            // A tap that slid ("a" dragged a little too far and back): its letter goes in as a tap's would.
+        if (key != null && letter != null && decoded.candidates.firstOrNull()?.text?.let { startsAndEnds(it, letter) } != true) {
+            // A tap that slid ("a" dragged a little too far and back): its letter goes in as a tap's would,
+            // checked before LM reranking so slid taps never wait on the LM or count in its stats.
             ime.engine.cancelSwipe()
             slidTap = true; key.performClick(); slidTap = false
             return
         }
+        val reranked = ime.engine.rerankSwipe(decoded.candidates)
+        val readings = s.reader.ranked(reranked)
         if (ime.sendPracticeReading(readings.firstOrNull().orEmpty())) {
             ime.engine.cancelSwipe()
             return

@@ -262,7 +262,46 @@ def parse_report_text(text: str) -> ParsedReport:
     return ParsedReport(version=version, since=since, modes=modes, entries=entries, source_kind="copied_report", swipe_lm=swipe_lm)
 
 
-def parse_swipes_tsv(lines: Iterable[str]) -> ParsedReport:
+SWIPE_LOG_SHARE = 5  # SwipeLog keeps 1 in 5 Right swipes and all non-Right swipes (up to LIMIT=500 each)
+
+
+def parse_counts_tsv(lines: Iterable[str]) -> tuple[str, list[ModeStats]]:
+    since = "unknown"
+    modes: list[ModeStats] = []
+    for raw in lines:
+        f = raw.rstrip("\n").split("\t")
+        if not f or not f[0]:
+            continue
+        if f[0] == "since" and len(f) >= 2:
+            since = f[1]
+        elif len(f) >= 5:
+            right, picked, replaced, deleted = int(f[1]), int(f[2]), int(f[3]), int(f[4])
+            total = right + picked + replaced + deleted
+            modes.append(
+                ModeStats(
+                    mode=f[0],
+                    total=total,
+                    misread=picked + replaced,
+                    picked=picked,
+                    replaced=replaced,
+                    deleted=deleted,
+                )
+            )
+    return since, modes
+
+
+def parse_lm_tsv(text: str) -> SwipeLmTiming | None:
+    f = text.strip().split("\t")
+    if len(f) >= 3:
+        return SwipeLmTiming(int(f[0]), int(f[1]), int(f[2]))
+    return None
+
+
+def parse_swipes_tsv(
+    lines: Iterable[str],
+    counts_lines: Iterable[str] | None = None,
+    lm_text: str | None = None,
+) -> ParsedReport:
     entries: list[SwipeEntry] = []
     counts: dict[str, Counter[str]] = defaultdict(Counter)
     days: list[str] = []
@@ -292,23 +331,33 @@ def parse_swipes_tsv(lines: Iterable[str]) -> ParsedReport:
                     has_path=True,
                 )
             )
-    modes = [
-        ModeStats(
-            mode=mode,
-            total=sum(c.values()),
-            misread=c["Picked"] + c["Replaced"],
-            picked=c["Picked"],
-            replaced=c["Replaced"],
-            deleted=c["Deleted"],
-        )
-        for mode, c in sorted(counts.items())
-    ]
+    swipe_lm = parse_lm_tsv(lm_text) if lm_text else None
+    if counts_lines is not None:
+        since, modes = parse_counts_tsv(counts_lines)
+        source_kind = "swipes_tsv+counts_tsv"
+    else:
+        # SwipeLog retains 1 in SHARE (5) Right swipes and all misreads (capped at LIMIT=500 each).
+        # Weight Right rows by SHARE so miss rates are not inflated ~5x when counts.tsv is absent.
+        since = min(days) if days else "unknown"
+        modes = [
+            ModeStats(
+                mode=mode,
+                total=c["Right"] * SWIPE_LOG_SHARE + c["Picked"] + c["Replaced"] + c["Deleted"],
+                misread=c["Picked"] + c["Replaced"],
+                picked=c["Picked"],
+                replaced=c["Replaced"],
+                deleted=c["Deleted"],
+            )
+            for mode, c in sorted(counts.items())
+        ]
+        source_kind = "swipes_tsv_estimated"
     return ParsedReport(
         version="tsv",
-        since=min(days) if days else "unknown",
+        since=since,
         modes=modes,
         entries=entries,
-        source_kind="swipes_tsv",
+        source_kind=source_kind,
+        swipe_lm=swipe_lm,
     )
 
 
@@ -476,6 +525,11 @@ def format_report(summary: dict, redact: bool = False) -> str:
     )
     if redact:
         out.append("Privacy mode: REDACTED (no typed words included)")
+    if summary["source_kind"] == "swipes_tsv_estimated":
+        out.append(
+            "WARNING: counts.tsv not supplied; Right rows in swipes.tsv were weighted 5x "
+            "(SwipeLog keeps 1 in 5 Right swipes, capped at 500 per kind). Pass --counts counts.tsv for exact totals."
+        )
 
     out.append("")
     out.append("1. Overall & Per-Mode Counts")
@@ -570,13 +624,29 @@ def format_report(summary: dict, redact: bool = False) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Analyze a Hex swipe report or swipes.tsv locally.")
     parser.add_argument("input", nargs="?", default="-", help="Path to copied report text or swipes.tsv (default: stdin)")
+    parser.add_argument("--counts", type=pathlib.Path, default=None, help="Optional counts.tsv for exact totals alongside swipes.tsv")
     parser.add_argument("--model", type=pathlib.Path, default=DEFAULT_HEXTM, help="Path to en.hextm")
     parser.add_argument("--offset-threshold", type=float, default=0.6, help="Key-distance cutoff for endpoint offset")
     parser.add_argument("--redact", action="store_true", help="Emit aggregate statistics only, zero user words")
     args = parser.parse_args(argv)
 
-    text = sys.stdin.read() if args.input == "-" else pathlib.Path(args.input).read_text(encoding="utf-8")
-    report = parse_report_text(text)
+    if args.input == "-":
+        text = sys.stdin.read()
+        counts_lines = args.counts.read_text(encoding="utf-8").splitlines() if args.counts and args.counts.is_file() else None
+        lm_text = None
+    else:
+        in_path = pathlib.Path(args.input)
+        text = in_path.read_text(encoding="utf-8")
+        cpath = args.counts if args.counts is not None else in_path.with_name("counts.tsv")
+        counts_lines = cpath.read_text(encoding="utf-8").splitlines() if cpath.is_file() else None
+        lpath = in_path.with_name("lm.tsv")
+        lm_text = lpath.read_text(encoding="utf-8") if lpath.is_file() else None
+
+    first_nonempty = next((ln for ln in text.splitlines() if ln.strip()), "")
+    if len(first_nonempty.split("\t")) == 11:
+        report = parse_swipes_tsv(text.splitlines(), counts_lines=counts_lines, lm_text=lm_text)
+    else:
+        report = parse_report_text(text)
     lexicon = HxtmLexicon.load(args.model) if args.model.is_file() else None
     summary = analyze(report, lexicon, offset_threshold=args.offset_threshold)
     print(format_report(summary, redact=args.redact))

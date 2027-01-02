@@ -2,6 +2,7 @@ package ly.anoma.hex.typing
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import java.io.File
 import ly.anoma.hex.keyboard.KeyboardEngine
 import ly.anoma.hex.keyboard.KeyboardPage
 import ly.anoma.hex.keyboard.KeyboardSurface
@@ -52,6 +53,42 @@ class SwipeLmTest {
             SwipeDecoder.Candidate("cat", cost = 10.4, lmCost = 8.0),
         )
         assertEquals("car", SwipeLmRerank.rerank(worseLm, floatArrayOf(-7.0f, -7.57f)).first().text)
+    }
+
+    @Test fun rerankGuardedOrderSurvivesSwipeReaderRanked() {
+        val reader = SwipeReader(SpatialDecoder(TypingModel.file(File("src/main/assets/typing/en.hextm"), "en")))
+
+        // Guarded by margin (< 0.5 combined gain): returned cost must keep "world" first through reader.ranked().
+        val marginBlocked = SwipeLmRerank.rerank(
+            listOf(
+                SwipeDecoder.Candidate("world", cost = 8.0, lmCost = 3.0),
+                SwipeDecoder.Candidate("would", cost = 8.5, lmCost = 3.5),
+            ),
+            floatArrayOf(-5.0f, -4.5f),
+            wLm = 0.4, alpha = 0.8, margin = 0.5, minLmGain = 0.5,
+        )
+        assertEquals("world", reader.ranked(marginBlocked).first())
+
+        // Guarded by minLmGain (+0.21 < 0.5, even though combined favors "die" by 0.80): must keep "due" first.
+        val lmGainBlocked = SwipeLmRerank.rerank(
+            listOf(
+                SwipeDecoder.Candidate("due", cost = 12.26, lmCost = 9.17),
+                SwipeDecoder.Candidate("die", cost = 12.30, lmCost = 10.29),
+            ),
+            floatArrayOf(-10.15f, -9.94f),
+        )
+        assertEquals("due", reader.ranked(lmGainBlocked).first())
+        assertTrue(lmGainBlocked[0].cost < lmGainBlocked[1].cost)
+
+        // Unblocked promotion: "would" stays first through reader.ranked().
+        val promoted = SwipeLmRerank.rerank(
+            listOf(
+                SwipeDecoder.Candidate("world", cost = 8.0, lmCost = 3.0),
+                SwipeDecoder.Candidate("would", cost = 8.5, lmCost = 3.5),
+            ),
+            floatArrayOf(-9.0f, -2.0f),
+        )
+        assertEquals("would", reader.ranked(promoted).first())
     }
 
     @Test fun rerankFailsClosedOnNonFiniteLogProbs() {

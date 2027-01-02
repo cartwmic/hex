@@ -164,10 +164,14 @@ internal class SwipeLearning(
     }
 
     companion object {
+        /** Causal replay over [samples]. Because [SwipeLog] keeps every misread swipe and only 1 in [SwipeLog.SHARE]
+         * right swipes, each [SwipeSign.Right] sample is weighted by [rightWeight] (default [SwipeLog.SHARE] = 5)
+         * so gain and spoil-of-right metrics are unbiased. */
         fun replay(
             samples: List<SwipeSample>,
             reader: SwipeReader,
             minSamplesToEngage: Int = 20,
+            rightWeight: Int = SwipeLog.SHARE,
         ): SwipeReplayResult {
             val learner = SwipeLearning(minSamplesToEngage = minSamplesToEngage)
             class Acc {
@@ -199,14 +203,15 @@ internal class SwipeLearning(
                 val baseHit3 = baseRead.take(3).any { it == truth }
                 val learnedHit3 = learnedRead.take(3).any { it == truth }
 
+                val w = if (sample.sign == SwipeSign.Right) rightWeight else 1
                 val acc = perMode.getOrPut(path.mode) { Acc() }
-                totalEval++; acc.eval++
-                if (baseHit1) { b1++; acc.b1++ }
-                if (learnedHit1) { l1++; acc.l1++ }
-                if (baseHit3) { b3++; acc.b3++ }
-                if (learnedHit3) { l3++; acc.l3++ }
-                if (!baseHit1 && learnedHit1) { rep++; acc.rep++ }
-                if (baseHit1 && !learnedHit1) { sp++; acc.sp++ }
+                totalEval += w; acc.eval += w
+                if (baseHit1) { b1 += w; acc.b1 += w }
+                if (learnedHit1) { l1 += w; acc.l1 += w }
+                if (baseHit3) { b3 += w; acc.b3 += w }
+                if (learnedHit3) { l3 += w; acc.l3 += w }
+                if (!baseHit1 && learnedHit1) { rep += w; acc.rep += w }
+                if (baseHit1 && !learnedHit1) { sp += w; acc.sp += w }
 
                 learner.observe(sample)
             }
