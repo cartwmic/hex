@@ -71,14 +71,28 @@ int main(int argc, char **argv) {
         }
     }
 
-    // 2. Context chunk trimming over > 192 tokens: must stay finite and not re-eval whole prefix on the next swipe.
+    // 2. Context chunk trimming over > 192 tokens with varied words: must reuse cached prefix on the next swipe.
     std::string long_prefix;
-    for (int i = 0; i < 210; ++i) long_prefix += (i ? " word" : "word");
+    for (int i = 0; i < 200; ++i) {
+        if (i) long_prefix += ' ';
+        long_prefix += "w" + std::to_string(i);
+    }
     std::vector<float> s_long1, s_long2;
     hexlm::ScoreStats st1{}, st2{};
     check(tree_lm.score_candidates(long_prefix, {"here", "there", "where"}, s_long1, &st1, false), "long prefix 1");
     check(tree_lm.score_candidates(long_prefix + " here", {"now", "not", "new"}, s_long2, &st2, false), "long prefix 2");
     check(st2.prefix_new_tokens <= 4, "chunk trim avoids full prefix re-eval on next swipe");
+
+    // 3. Tree-node overflow fallback (> MAX_CTX total slots): must fall back to sequential without deadlocking.
+    std::vector<std::string> many_multi;
+    for (int i = 0; i < 16; ++i) {
+        many_multi.push_back("untranslatable_" + std::to_string(i) + "_xyzqwk");
+    }
+    std::vector<float> s_over;
+    hexlm::ScoreStats st_over{};
+    check(tree_lm.score_candidates(long_prefix, many_multi, s_over, &st_over, false), "overflow sequential fallback");
+    check(s_over.size() == many_multi.size(), "overflow output size");
+    for (float v : s_over) check(std::isfinite(v), "overflow finite score");
 
     if (failures > 0) {
         std::fprintf(stderr, "FAILED with %d errors\n", failures);

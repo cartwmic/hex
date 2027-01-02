@@ -522,11 +522,14 @@ struct SwipeLm::Impl {
             auto p_ids = encode(prefix);
             target.insert(target.end(), p_ids.begin(), p_ids.end());
         }
-        if (static_cast<int>(target.size()) > MAX_CTX - 64) {
+        const int max_prefix = MAX_CTX - 64;
+        if (static_cast<int>(target.size()) > max_prefix) {
+            const int excess = static_cast<int>(target.size()) - max_prefix;
+            const size_t drop = static_cast<size_t>(((excess + 47) / 48) * 48);
             std::vector<int32_t> trimmed;
+            trimmed.reserve(target.size() - drop);
             trimmed.push_back(bos_id);
-            const size_t keep = MAX_CTX - 112;  // drop in chunks of ~48 tokens to avoid re-eval every swipe
-            trimmed.insert(trimmed.end(), target.end() - keep, target.end());
+            trimmed.insert(trimmed.end(), target.begin() + 1 + drop, target.end());
             target.swap(trimmed);
         }
 
@@ -830,33 +833,8 @@ bool SwipeLm::score_candidates(const std::string &prefix,
     const int prefix_len = static_cast<int>(impl_->cached_prefix.size());
     const auto t_cont = std::chrono::steady_clock::now();
 
-    if (sequential_mode) {
-        for (int i = 0; i < n_cand; ++i) {
-            const auto &ids = cand_ids[i];
-            if (ids.size() <= 1) continue;
-            const int m = static_cast<int>(ids.size()) - 1;
-            const int n_kv = prefix_len + m;
-            std::vector<int32_t> pos(m);
-            std::vector<float> mask(static_cast<size_t>(n_kv) * m, -std::numeric_limits<float>::infinity());
-            for (int k = 0; k < m; ++k) {
-                pos[k] = prefix_len + k;
-                for (int j = 0; j <= prefix_len + k; ++j) {
-                    mask[static_cast<size_t>(k) * n_kv + j] = 0.0f;
-                }
-            }
-            std::vector<float> logits;
-            if (!impl_->eval_tokens(ids.data(), pos.data(), m, prefix_len, mask.data(), false, logits)) {
-                return false;
-            }
-            local_stats.cont_tokens += m;
-            local_stats.cont_passes += 1;
-            for (int k = 0; k < m; ++k) {
-                if (ids[k + 1] < 0 || ids[k + 1] >= impl_->n_vocab) return false;
-                out_logprobs[i] += log_softmax_at(logits.data() + static_cast<size_t>(k) * impl_->n_vocab,
-                                                  impl_->n_vocab, ids[k + 1]);
-            }
-        }
-    } else {
+    bool run_sequential = sequential_mode;
+    if (!run_sequential) {
         struct TrieNode {
             int32_t token;
             int parent;
@@ -887,36 +865,64 @@ bool SwipeLm::score_candidates(const std::string &prefix,
         if (!nodes.empty()) {
             const int m = static_cast<int>(nodes.size());
             if (prefix_len + m > MAX_CTX) {
-                return score_candidates(prefix, candidates, out_logprobs, stats, true);
+                run_sequential = true;
+            } else {
+                const int n_kv = prefix_len + m;
+                std::vector<int32_t> toks(m);
+                std::vector<int32_t> pos(m);
+                std::vector<float> mask(static_cast<size_t>(n_kv) * m, -std::numeric_limits<float>::infinity());
+                for (int u = 0; u < m; ++u) {
+                    toks[u] = nodes[u].token;
+                    pos[u] = prefix_len + nodes[u].depth;
+                    for (int j = 0; j < prefix_len; ++j) {
+                        mask[static_cast<size_t>(u) * n_kv + j] = 0.0f;
+                    }
+                    for (int anc = u; anc >= 0; anc = nodes[anc].parent) {
+                        mask[static_cast<size_t>(u) * n_kv + (prefix_len + anc)] = 0.0f;
+                    }
+                }
+                std::vector<float> logits;
+                if (!impl_->eval_tokens(toks.data(), pos.data(), m, prefix_len, mask.data(), false, logits)) {
+                    return false;
+                }
+                local_stats.cont_tokens = m;
+                local_stats.cont_passes = 1;
+                for (int i = 0; i < n_cand; ++i) {
+                    const auto &ids = cand_ids[i];
+                    for (size_t k = 0; k < cand_node_idx[i].size(); ++k) {
+                        const int u = cand_node_idx[i][k];
+                        if (ids[k + 1] < 0 || ids[k + 1] >= impl_->n_vocab) return false;
+                        out_logprobs[i] += log_softmax_at(logits.data() + static_cast<size_t>(u) * impl_->n_vocab,
+                                                          impl_->n_vocab, ids[k + 1]);
+                    }
+                }
             }
+        }
+    }
+    if (run_sequential) {
+        for (int i = 0; i < n_cand; ++i) {
+            const auto &ids = cand_ids[i];
+            if (ids.size() <= 1) continue;
+            const int m = static_cast<int>(ids.size()) - 1;
             const int n_kv = prefix_len + m;
-            std::vector<int32_t> toks(m);
             std::vector<int32_t> pos(m);
             std::vector<float> mask(static_cast<size_t>(n_kv) * m, -std::numeric_limits<float>::infinity());
-            for (int u = 0; u < m; ++u) {
-                toks[u] = nodes[u].token;
-                pos[u] = prefix_len + nodes[u].depth;
-                for (int j = 0; j < prefix_len; ++j) {
-                    mask[static_cast<size_t>(u) * n_kv + j] = 0.0f;
-                }
-                for (int anc = u; anc >= 0; anc = nodes[anc].parent) {
-                    mask[static_cast<size_t>(u) * n_kv + (prefix_len + anc)] = 0.0f;
+            for (int k = 0; k < m; ++k) {
+                pos[k] = prefix_len + k;
+                for (int j = 0; j <= prefix_len + k; ++j) {
+                    mask[static_cast<size_t>(k) * n_kv + j] = 0.0f;
                 }
             }
             std::vector<float> logits;
-            if (!impl_->eval_tokens(toks.data(), pos.data(), m, prefix_len, mask.data(), false, logits)) {
+            if (!impl_->eval_tokens(ids.data(), pos.data(), m, prefix_len, mask.data(), false, logits)) {
                 return false;
             }
-            local_stats.cont_tokens = m;
-            local_stats.cont_passes = 1;
-            for (int i = 0; i < n_cand; ++i) {
-                const auto &ids = cand_ids[i];
-                for (size_t k = 0; k < cand_node_idx[i].size(); ++k) {
-                    const int u = cand_node_idx[i][k];
-                    if (ids[k + 1] < 0 || ids[k + 1] >= impl_->n_vocab) return false;
-                    out_logprobs[i] += log_softmax_at(logits.data() + static_cast<size_t>(u) * impl_->n_vocab,
-                                                      impl_->n_vocab, ids[k + 1]);
-                }
+            local_stats.cont_tokens += m;
+            local_stats.cont_passes += 1;
+            for (int k = 0; k < m; ++k) {
+                if (ids[k + 1] < 0 || ids[k + 1] >= impl_->n_vocab) return false;
+                out_logprobs[i] += log_softmax_at(logits.data() + static_cast<size_t>(k) * impl_->n_vocab,
+                                                  impl_->n_vocab, ids[k + 1]);
             }
         }
     }
