@@ -53,6 +53,7 @@ import ly.anoma.hex.speech.DictationLanguage
 import ly.anoma.hex.speech.DictationPlace
 import ly.anoma.hex.speech.FieldWords
 import ly.anoma.hex.speech.MicCapture
+import ly.anoma.hex.speech.Recording
 import ly.anoma.hex.speech.RecordingNotice
 import ly.anoma.hex.noticeSettings
 import ly.anoma.hex.speech.ModelStore
@@ -318,7 +319,7 @@ class HexKeyboard : InputMethodService() {
         getSharedPreferences("typing", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(typingChanged)
         contentResolver.registerContentObserver(UserDictionary.Words.CONTENT_URI, true, dictionaryChanged)
         capture = MicCapture(applicationContext, LocalSpeech(applicationContext), DictationPlace.Keyboard, update = ::showStatus, meter = ::showLevel,
-            insert = ::commitSpeech)
+            insert = ::commitSpeech, keepRetry = ::holdRetry)
         // The lab off is the keyboard it always was: never touch the system's subtype list for it.
         if (feedback.voiceOnly) VoiceOnly.setEnabled(this, true)
         collapsed = opensCollapsed()
@@ -430,7 +431,7 @@ class HexKeyboard : InputMethodService() {
             watchClipboard()
             // Only Show keyboard (or the lab going off) offers a dictation waiting from the collapsed bar; the voice
             // subtype coming back to the keys stays as it was.
-            if (keepDictation) offerKept()
+            if (keepDictation) { offerKept(); offerRetry() }
         }
     }
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
@@ -512,6 +513,7 @@ class HexKeyboard : InputMethodService() {
         viewing = true
         watchClipboard()
         offerKept()
+        offerRetry()
         offerRecordingLock()
     }
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
@@ -717,6 +719,7 @@ class HexKeyboard : InputMethodService() {
             view?.status(capture.phase, idleHint())
             return false
         }
+        dropRetry()
         engine.clearForDictation()
         capture.start(dictationOptions(), field.current, keep = keepsDictations())
         nextEnglish = null
@@ -753,6 +756,7 @@ class HexKeyboard : InputMethodService() {
             voice.status(capture.phase, barText(capture.phase)); return
         }
         if (blocked != null) { voice.status(SpeechPhase.Idle, blocked); return }
+        dropRetry()
         engine.clearForDictation()
         capture.start(dictationOptions(), field.current, keep = keepsDictations(), byItself = byItself)
         nextEnglish = null
@@ -829,7 +833,8 @@ class HexKeyboard : InputMethodService() {
             }
             return
         }
-        view?.status(phase, spoken ?: idleHint(), note != null)
+        val retryShowing = keptRetry != null && note == "No speech heard"
+        view?.status(phase, if (retryShowing) idleHint() else (spoken ?: idleHint()), note != null && !retryShowing)
     }
     /** The bar's line for [phase] when there is no note. */
     private fun barText(phase: SpeechPhase) = if (usingServer) getString(R.string.fold_server_active) else getString(when (phase) {
@@ -917,6 +922,35 @@ class HexKeyboard : InputMethodService() {
         val voice = bar
         if (had && voice?.collapsed == true && capture.phase == SpeechPhase.Idle) voice.status(SpeechPhase.Idle, barText(SpeechPhase.Idle))
     }
+
+    /** A history-off recording that heard no speech (or failed), held in memory only so the person can retry or
+     * discard it without writing anything to disk. */
+    private class KeptRetry(val recording: Recording, val options: SpeechOptions, val app: String) {
+        var offered = false
+    }
+    private var keptRetry: KeptRetry? = null
+    private fun holdRetry(recording: Recording, options: SpeechOptions, spokenIn: Int) {
+        val app = field.appOf(spokenIn) ?: return
+        keptRetry = KeptRetry(recording, options, app)
+        offerRetry()
+    }
+    private fun offerRetry() {
+        val waiting = keptRetry ?: return
+        if (kept != null || waiting.offered || !isInputViewShown || currentInputConnection == null) return
+        if (!DictationField.offersKept(waiting.app, currentInputEditorInfo?.packageName, engine.secure)) return
+        val strip = view ?: return
+        waiting.offered = true
+        strip.notice(StripNotice(getString(R.string.keyboard_retry_dictation), getString(R.string.keyboard_retry_discard),
+            tap = { runRetry(waiting) }, dismiss = { dropRetry() }))
+    }
+    private fun runRetry(waiting: KeptRetry) {
+        if (keptRetry !== waiting) return
+        dropRetry()
+        view?.notice(null)
+        if (currentInputConnection != null && DictationField.offersKept(waiting.app, currentInputEditorInfo?.packageName, engine.secure))
+            capture.retryMemory(waiting.recording, dictationOptions(), field.current)
+    }
+    private fun dropRetry() { keptRetry = null }
     /** The keyboard goes away. Hidden with its field still there (an app hiding it, Back), a recording stops as with ✓
      * and its text still goes into that field; with the field gone ([fieldGone]), it stops the same way and its text is
      * kept to offer, never typed into another field. Either way the microphone closes now. A kept dictation the strip
@@ -933,6 +967,10 @@ class HexKeyboard : InputMethodService() {
         if (recording && !RecordingNotice.allowed(this)) preferences.offerRecordingLock()
         if (kept?.offered == true) {
             if (kept?.expires == true) dropKept() else kept?.offered = false
+            view?.notice(null)
+        }
+        if (keptRetry?.offered == true) {
+            keptRetry?.offered = false
             view?.notice(null)
         }
     }
@@ -1031,6 +1069,7 @@ class HexKeyboard : InputMethodService() {
     override fun onDestroy() {
         gone = true
         dropKept()
+        dropRetry()
         // Another keyboard was picked: the next switch to Hex goes back to it (Voice bar from the keyboard switcher).
         if (feedback.staysOnHex && !VoiceOnly.isPicked(this)) feedback.staysOnHex = false
         getSharedPreferences("typing", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(typingChanged)

@@ -311,7 +311,7 @@ internal object SpeechModel {
     /** Frees the model off the caller's thread (it may wait for a dictation in progress). */
     fun releaseSoon() { timer.execute(::release) }
 
-    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish(); freeParakeetV3() }
+    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish(); freeParakeetV3(); SpeechDetector.release() }
 
     /** Only Small accepts the short encoder window. A timing run never changes the user's choice
      * or reports a fallback as the requested model. */

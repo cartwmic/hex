@@ -108,6 +108,12 @@ internal class SpeechPieces(private val limits: PieceLimits, private val rate: I
             return pcm.copyInto(ShortArray(maxOf(kept, rate + rate / 10)), 0, span.first, span.last + 1)
         }
 
+        /** Keeps the whole uncut recording piece, padding only with trailing zeros when shorter than 1.1 s. */
+        fun prepare(pcm: ShortArray, rate: Int = 16_000): ShortArray {
+            val minSamples = rate + rate / 10
+            return if (pcm.size >= minSamples) pcm else pcm.copyInto(ShortArray(minSamples))
+        }
+
         /** The pieces' words as one text; Chinese is written without spaces between sentences. */
         fun join(texts: List<String>, language: DictationLanguage) =
             texts.map(String::trim).filter(String::isNotEmpty).joinToString(if (language.code.startsWith("zh")) "" else " ")

@@ -156,6 +156,10 @@ internal class MicCapture(
     private val insert: (String, String, SpeechOptions, Int) -> Unit,
     /** Speech began in a recording started with a [SpeechEnd] (Labs › Dictation › Speech recognizer for apps). */
     private val speaking: () -> Unit = {},
+    /** A history-off recording that heard no speech or failed: held in memory only so the person can retry or discard it. */
+    private val keepRetry: (Recording, SpeechOptions, Int) -> Unit = { _, _, _ -> },
+    /** Decides whether a recording piece holds speech; defaults to on-device Silero VAD. */
+    private val hasSpeech: (ShortArray) -> Boolean = { SpeechDetector.hasSpeech(context, it) },
 ) {
     /** One piece of a dictation, cut at a pause ([SpeechPieces]), and what the model heard in it. */
     private class Piece(val from: Int, val to: Int) {
@@ -332,12 +336,13 @@ internal class MicCapture(
 
     fun close() { cancel(); retries.keys.toList().forEach(::stopRetry); recorder.shutdownNow(); transcriber.shutdownNow() }
 
-    /** [ticket]'s outcome goes into its history entry, once. A recording nobody could want back (discarded or stopped
-     * within a moment, with nothing said) leaves no entry. */
+    /** [ticket]'s outcome goes into its history entry, once. Discarded brief recordings leave no entry;
+     * "No speech heard" and failed recordings stay in the history so the person can retry them. */
     private fun settle(ticket: Ticket, text: String?, note: String?, model: String? = null) {
         val id = synchronized(ticket) { ticket.entry.also { ticket.entry = null } } ?: return
         val recorded = ticket.recording?.count ?: 0
-        if (text == null && (recorded == 0 || ticket.voiced < 1_600 && recorded < 32_000)) history.delete(id)
+        val discardShort = note == DISCARDED_NOTE && (recorded == 0 || ticket.voiced < 1_600 && recorded < 32_000)
+        if (text == null && (recorded < 4_000 || discardShort)) history.delete(id)
         else history.finish(id, text, note, model)
     }
 
@@ -370,7 +375,7 @@ internal class MicCapture(
                     }
                     if (piece < ticket.pieces.size) {
                         if (ticket.pieces.size > 1) history.working(id, "${piece + 1}/${ticket.pieces.size}")
-                        decode(ticket, ticket.pieces[piece])
+                        decode(ticket, ticket.pieces[piece], skipVad = true)
                         if (!ticket.cancelled && ticket.pieces[piece].done) { next(piece + 1); return@execute }
                     }
                     if (ticket.cancelled) return@execute
@@ -402,6 +407,17 @@ internal class MicCapture(
         ticket.cancelled = true
         abortDecoding()
         retried(ticket, id, null, "Stopped")
+    }
+
+    /** Retries a history-off in-memory recording once, bypassing the speech detector so the person can force-transcribe
+     * a quiet clip. Never writes to disk. */
+    fun retryMemory(recording: Recording, options: SpeechOptions, field: Int) {
+        val ticket = Ticket(options, field, null, null, keep = false)
+        ticket.recording = recording
+        ticket.recorded = recording.count
+        SpeechPieces.all(recording.count, limits(options)) { from, to -> recording.read(from, to) }
+            .mapTo(ticket.pieces) { Piece(it.first, it.last + 1) }
+        transcribe(ticket, note = null, skipVad = true)
     }
 
     private fun limits(options: SpeechOptions) = if (options.server != null) PieceLimits.Server else PieceLimits.Phone
@@ -488,10 +504,12 @@ internal class MicCapture(
             if (inserted != 0L) ms(inserted) else null, spent.cpuMs, spent.timings, spent.ran, spent.threads, spent.choice)
     }
 
-    /** Transcribes one piece of [ticket] on the transcription thread. A piece without speech is done with no words. */
-    private fun decode(ticket: Ticket, piece: Piece) {
-        val pcm = ticket.recording?.read(piece.from, piece.to)?.let { SpeechPieces.speech(it) }
-        if (pcm == null) { piece.done = true; return }
+    /** Transcribes one piece of [ticket] on the transcription thread. Once Silero VAD finds speech, the whole uncut
+     * piece is sent to the model; explicit retries ([skipVad]) bypass VAD. */
+    private fun decode(ticket: Ticket, piece: Piece, skipVad: Boolean = false) {
+        val raw = ticket.recording?.read(piece.from, piece.to) ?: return
+        if (!skipVad && !hasSpeech(raw)) { piece.done = true; return }
+        val pcm = SpeechPieces.prepare(raw)
         val server = ticket.options.server
         val heard = if (server == null) {
             recognizer.decode(pcm, pcm.size, ticket.options, ticket.job).also { ticket.spent = recognizer.spent(ticket.job) }
@@ -522,7 +540,7 @@ internal class MicCapture(
     }
 
     /** Recording stopped with audio to transcribe: queue it behind earlier dictations. [note] goes with its text. */
-    private fun transcribe(ticket: Ticket, note: String?) = main.post {
+    private fun transcribe(ticket: Ticket, note: String?, skipVad: Boolean = false) = main.post {
         if (active === ticket) active = null
         if (ticket.cancelled) { publish(current()); return@post }
         queue.addLast(ticket)
@@ -535,7 +553,7 @@ internal class MicCapture(
                 // A piece that failed (the server out of reach for a moment) gets one more try before the dictation does.
                 for (piece in ticket.pieces) {
                     if (piece.done) continue
-                    decode(ticket, piece)
+                    decode(ticket, piece, skipVad)
                     if (ticket.cancelled) return@execute
                     if (piece.done) continue
                     // With a recording kept, all of it can be retried. Without one, the pieces that worked are all there is.
@@ -551,7 +569,13 @@ internal class MicCapture(
                 // Durations describe one decode after ✓, which a dictation in several pieces isn't.
                 if (ticket.pieces.size > 1) ticket.spent = null
                 if (text.isEmpty()) {
-                    settle(ticket, null, "No speech heard")
+                    val inMemory = ticket.entry == null
+                    settle(ticket, null, "No speech heard", model)
+                    if (inMemory && !skipVad && !ticket.cancelled) {
+                        ticket.recording?.takeIf { it.count >= 4_000 }?.let { rec ->
+                            main.post { keepRetry(rec, ticket.options, ticket.field) }
+                        }
+                    }
                     complete(ticket, "No speech heard")
                 } else {
                     settle(ticket, text, null, model)
@@ -568,7 +592,13 @@ internal class MicCapture(
     }
 
     private fun failed(ticket: Ticket, note: String) {
+        val inMemory = ticket.entry == null
         settle(ticket, null, note)
+        if (inMemory && note != MIC_MUTED_NOTE && !ticket.cancelled) {
+            ticket.recording?.takeIf { it.count >= 4_000 }?.let { rec ->
+                main.post { keepRetry(rec, ticket.options, ticket.field) }
+            }
+        }
         complete(ticket, note, failed = true)
     }
 
@@ -749,7 +779,7 @@ internal class MicCapture(
             failed(ticket, MIC_MUTED_NOTE)
             return
         }
-        if (voiced < rate / 10 || count < rate / 4) {
+        if (count < rate / 4) {
             settle(ticket, null, "No speech heard")
             complete(ticket, "No speech heard")
             return

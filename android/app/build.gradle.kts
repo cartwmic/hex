@@ -51,6 +51,9 @@ val prepareContext = bundledAsset("prepareContext", "context/bert.bin", "$bertSo
     "7fb69ad9f6866d8983183c930e33828f326470bf6ad8bbb2ad4ed957a92e9414")
 val prepareVocab = bundledAsset("prepareVocab", "context/vocab.txt", "$bertSource/vocab.txt",
     "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3")
+val prepareVad = bundledAsset("prepareVad", "silero_vad.onnx",
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+    "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6")
 
 // Optional Parakeet TDT 0.6B v3 runtime (sherpa-onnx 2.0.2, Apache 2.0 + ONNX Runtime MIT), pinned by SHA-256.
 val sherpaAarUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.2/sherpa-onnx-static-link-onnxruntime-2.0.2.aar"
@@ -151,8 +154,8 @@ android {
         minSdk = 31
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 25
-        versionName = "0.2.4-fold.19"
+        versionCode = 26
+        versionName = "0.2.4-fold.20"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
@@ -209,7 +212,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     // TypingModel.asset maps each typing file through openFd, which fails on a compressed asset (TypingAssetsTest).
     // Labs › Dictation sounds hands SoundPool each sound through openFd too.
-    androidResources { noCompress += listOf("bin", "hextm", "valid", "capitals", "spellings", "wav") }
+    androidResources { noCompress += listOf("bin", "hextm", "valid", "capitals", "spellings", "wav", "onnx") }
     sourceSets["main"].assets.srcDir(modelAssets)
     sourceSets["main"].assets.srcDir(soundAssets)
     // The same plain-text Android policy ships in Settings and in the Play listing drafts.
@@ -259,7 +262,7 @@ val verifyTypingModels by tasks.registering {
         }
     }
 }
-tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, prepareContext, prepareVocab, prepareDictationSounds, verifyInter, verifyTypingModels) }
+tasks.named("preBuild").configure { dependsOn(prepareSpeechModel, prepareContext, prepareVocab, prepareVad, prepareDictationSounds, verifyInter, verifyTypingModels) }
 // Every native library the APK ships, Hex's own and AndroidX's prebuilt ones, gets the check Hex's get when they are built
 // (src/main/cpp/check-imports.cmake): no call that starts, replaces or traces a process or loads a shared object, and
 // nothing exported but JNI entry points.
