@@ -78,3 +78,15 @@ target_link_libraries(hexenglish PRIVATE -Wl,--start-group ${BINARY_DIR}/src/lib
 target_link_options(hexenglish PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 add_custom_command(TARGET hexenglish POST_BUILD VERBATIM
     COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:hexenglish> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)
+
+# Optional Whisper Large V3 Turbo (Qualcomm Hexagon NPU via ONNX Runtime 1.30.0 C API + QNN EP).
+# Uses the ORT C API directly so UINT16 quantized tensors (which ORT's Java wrapper omits) run with zero copies.
+if(DEFINED ORT_DIR AND EXISTS "${ORT_DIR}/headers/onnxruntime_c_api.h")
+    add_library(hexnpu SHARED hexnpu.cpp)
+    target_compile_features(hexnpu PRIVATE cxx_std_17)
+    target_include_directories(hexnpu PRIVATE "${ORT_DIR}/headers")
+    target_link_libraries(hexnpu PRIVATE "${ORT_DIR}/jni/${ANDROID_ABI}/libonnxruntime.so" android log)
+    target_link_options(hexnpu PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+    add_custom_command(TARGET hexnpu POST_BUILD VERBATIM
+        COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIB=$<TARGET_FILE:hexnpu> -P ${CMAKE_CURRENT_LIST_DIR}/check-imports.cmake)
+endif()

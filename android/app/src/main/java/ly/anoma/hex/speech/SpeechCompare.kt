@@ -7,9 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 import ly.anoma.hex.ServerSettingsStore
 import java.util.Locale
 
-/** Fixed built-in comparison for Parakeet TDT 0.6B v3 against the configured speech server.
+/** Fixed built-in 3-column comparison:
+ *  - Column 1: Phone (Parakeet v3 CPU)
+ *  - Column 2: Phone (AI chip / Whisper Turbo QNN)
+ *  - Column 3: My server
  * Uses only the bundled public-domain sample clip (speed-test.wav) cut at clean pauses into 2.5 s, 5 s, 8 s and 11 s
- * clips, never user audio or text. Shows text, wait seconds and word errors for phone beside server. */
+ * clips, never user audio or text. Shows text, wait seconds and word errors for each column. */
 internal object SpeechCompare {
     internal data class ClipSpec(val title: String, val samples: Int, val reference: String)
 
@@ -24,10 +27,22 @@ internal object SpeechCompare {
         ClipSpec("11 s clip", 176_000, REFERENCE),
     )
 
-    internal data class Side(val label: String, val coldMs: Long?, val warmMs: Long, val errors: Int, val words: Int,
-                             val text: String = "", val note: String? = null)
+    internal data class Side(
+        val label: String,
+        val coldMs: Long?,
+        val warmMs: Long,
+        val errors: Int,
+        val words: Int,
+        val text: String = "",
+        val note: String? = null,
+    )
 
-    internal data class ClipComparison(val title: String, val local: Side, val server: Side?)
+    internal data class ClipComparison(
+        val title: String,
+        val local: Side,
+        val npu: Side? = null,
+        val server: Side? = null,
+    )
 
     internal data class BatteryDelta(val microAmpHours: Int?, val percentDrop: Int?)
 
@@ -36,8 +51,15 @@ internal object SpeechCompare {
     private val runningState = MutableStateFlow(false)
     val running: StateFlow<Boolean> = runningState
 
+    private val resultState = MutableStateFlow<ComparisonResult?>(null)
+    val result: StateFlow<ComparisonResult?> = resultState
+
     private val summaryState = MutableStateFlow<String?>(null)
     val summary: StateFlow<String?> = summaryState
+
+    private val npuReportState = MutableStateFlow<String?>(null)
+    /** Short privacy-safe AI-chip diagnostic report (chip, load time, clip times, error; no audio or spoken text). */
+    val npuReport: StateFlow<String?> = npuReportState
 
     internal fun normalizeWords(text: String): List<String> =
         text.lowercase(Locale.ROOT)
@@ -65,16 +87,22 @@ internal object SpeechCompare {
         return prev[b.size]
     }
 
+    private fun formatSide(prefix: String, side: Side, showCold: Boolean): String {
+        if (side.note != null) return "  $prefix: ${side.note}"
+        val cold = if (showCold) side.coldMs?.let { String.format(Locale.ROOT, "cold %.2fs, ", it / 1000.0) } ?: "" else ""
+        val warmLabel = if (showCold) "warm " else ""
+        return String.format(
+            Locale.ROOT,
+            "  %s: %s%s%.2fs (%d/%d err) \"%s\"",
+            prefix, cold, warmLabel, side.warmMs / 1000.0, side.errors, side.words, side.text,
+        )
+    }
+
     private fun formatClip(clip: ClipComparison, lines: MutableList<String>) {
         lines += "${clip.title}:"
-        val cold = clip.local.coldMs?.let { String.format(Locale.ROOT, "cold %.2fs, ", it / 1000.0) } ?: ""
-        lines += String.format(Locale.ROOT, "  Phone: %swarm %.2fs (%d/%d err) \"%s\"",
-            cold, clip.local.warmMs / 1000.0, clip.local.errors, clip.local.words, clip.local.text)
-        clip.server?.let { srv ->
-            lines += if (srv.note != null) "  Server: ${srv.note}"
-            else String.format(Locale.ROOT, "  Server: %.2fs (%d/%d err) \"%s\"",
-                srv.warmMs / 1000.0, srv.errors, srv.words, srv.text)
-        }
+        lines += formatSide("Phone", clip.local, showCold = true)
+        clip.npu?.let { lines += formatSide("AI chip", it, showCold = true) }
+        clip.server?.let { lines += formatSide("Server", it, showCold = false) }
     }
 
     internal fun formatComparison(result: ComparisonResult): String {
@@ -93,6 +121,18 @@ internal object SpeechCompare {
         return lines.joinToString("\n")
     }
 
+    internal fun formatBattery(battery: BatteryDelta?): String? {
+        val b = battery ?: return null
+        val parts = ArrayList<String>()
+        if (b.microAmpHours != null && b.microAmpHours > 0) {
+            parts += String.format(Locale.ROOT, "%.1f mAh", b.microAmpHours / 1000.0)
+        }
+        if (b.percentDrop != null && b.percentDrop > 0) {
+            parts += "${b.percentDrop}%"
+        }
+        return parts.takeIf { it.isNotEmpty() }?.let { "Battery used: ${it.joinToString(" / ")}" }
+    }
+
     private fun readBattery(app: Context): Pair<Int?, Int?> {
         val bm = app.getSystemService(BatteryManager::class.java) ?: return null to null
         val charge = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
@@ -109,9 +149,9 @@ internal object SpeechCompare {
         val elapsedMs = (System.nanoTime() - start) / 1_000_000L
         val text = heard.text?.trim().orEmpty()
         return if (text.isEmpty()) {
-            Side("Server", null, elapsedMs, refWords, refWords, "", heard.note ?: "No text returned.")
+            Side("My server", null, elapsedMs, refWords, refWords, "", heard.note ?: "No text returned.")
         } else {
-            Side("Server", null, elapsedMs, wordErrors(ref, text), refWords, text)
+            Side("My server", null, elapsedMs, wordErrors(ref, text), refWords, text)
         }
     }
 
@@ -124,30 +164,68 @@ internal object SpeechCompare {
             LocalSample.cancel()
             val clip = app.assets.open("speed-test.wav").use { it.readBytes() }
             val fullPcm = ly.anoma.hex.diagnostics.wavSamples(clip)
-                ?: return finish("Couldn’t open the built-in sample.")
+                ?: return finish(null, "Couldn’t open the built-in sample.")
             val slices = CLIPS.map { fullPcm.copyOf(minOf(it.samples, fullPcm.size)) }
             val (chargeBefore, pctBefore) = readBattery(app)
 
-            val localResults = SpeechModel.measureParakeetV3Clips(app, slices)
-                ?: return finish("Couldn’t run Parakeet v3 on this phone. Check available memory.")
+            val hasParakeet = ParakeetV3Store.installed(app) != null
+            val localResults = if (hasParakeet) SpeechModel.measureParakeetV3Clips(app, slices) else null
+
+            val hasNpu = NpuWhisperStore.installed(app) != null
+            val npuResults = if (hasNpu) {
+                SpeechModel.measureNpuWhisperClips(app, CLIPS.indices.map { CLIPS[it].title to slices[it] })
+            } else null
+
+            if (hasNpu) {
+                npuReportState.value = NpuWhisperRecognizer.lastDiagnostics.format()
+            } else {
+                npuReportState.value = NpuWhisperRecognizer.Diagnostics(
+                    chip = NpuWhisperRecognizer.chipSummary(),
+                    qnnFound = NpuWhisperRecognizer.lastDiagnostics.qnnFound,
+                    error = "AI chip model not downloaded.",
+                ).format()
+            }
 
             val serverDest = ServerSettingsStore.active(app)
                 ?: ServerSettingsStore.read(app).destination.takeIf { ly.anoma.hex.validServerUrl(it.url) && it.model.isNotBlank() }
 
+            val npuFallbackNote = NpuWhisperRecognizer.fallbackNotice.value ?: "Couldn’t run on this phone’s AI chip."
             val comparisons = CLIPS.indices.map { i ->
                 val spec = CLIPS[i]
                 val refWords = normalizeWords(spec.reference).size
-                val loc = localResults[i]
-                val localSide = Side(
-                    label = "Phone",
-                    coldMs = loc.coldMs,
-                    warmMs = loc.warmMs,
-                    errors = wordErrors(spec.reference, loc.text),
-                    words = refWords,
-                    text = loc.text,
-                )
+                val localSide = when {
+                    !hasParakeet -> Side("Phone (CPU)", null, 0L, 0, refWords, note = "Not downloaded.")
+                    localResults == null -> Side("Phone (CPU)", null, 0L, 0, refWords, note = "Couldn’t run (low memory).")
+                    else -> {
+                        val loc = localResults[i]
+                        Side(
+                            label = "Phone (CPU)",
+                            coldMs = loc.coldMs,
+                            warmMs = loc.warmMs,
+                            errors = wordErrors(spec.reference, loc.text),
+                            words = refWords,
+                            text = loc.text,
+                        )
+                    }
+                }
+                val npuSide = when {
+                    !hasNpu -> Side("Phone (AI chip)", null, 0L, 0, refWords, note = "Not downloaded.")
+                    npuResults == null -> Side("Phone (AI chip)", null, 0L, 0, refWords, note = npuFallbackNote)
+                    else -> {
+                        val npu = npuResults[i]
+                        Side(
+                            label = "Phone (AI chip)",
+                            coldMs = npu.coldMs,
+                            warmMs = npu.warmMs,
+                            errors = wordErrors(spec.reference, npu.text),
+                            words = refWords,
+                            text = npu.text,
+                        )
+                    }
+                }
                 val serverSide = serverDest?.let { runServerClip(app, it, slices[i], spec.reference) }
-                ClipComparison(spec.title, localSide, serverSide)
+                    ?: Side("My server", null, 0L, 0, refWords, note = "Not set up.")
+                ClipComparison(spec.title, localSide, npuSide, serverSide)
             }
 
             val (chargeAfter, pctAfter) = readBattery(app)
@@ -156,13 +234,15 @@ internal object SpeechCompare {
                 percentDrop = if (pctBefore != null && pctAfter != null) (pctBefore - pctAfter).coerceAtLeast(0) else null,
             )
 
-            return finish(formatComparison(ComparisonResult(comparisons, battery)))
+            val res = ComparisonResult(comparisons, battery)
+            return finish(res, formatComparison(res))
         } catch (_: Throwable) {
-            return finish("Comparison failed. Check memory and network.")
+            return finish(null, "Comparison failed. Check memory and network.")
         }
     }
 
-    private fun finish(text: String): String {
+    private fun finish(res: ComparisonResult?, text: String): String {
+        resultState.value = res
         summaryState.value = text
         runningState.value = false
         return text

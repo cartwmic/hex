@@ -4,6 +4,7 @@ import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -93,6 +94,61 @@ val sherpaAar: File = layout.buildDirectory.file("generated/sherpa/sherpa-onnx-2
     }
 }
 
+// ONNX Runtime 1.30.0 (MIT) headers and arm64-v8a libonnxruntime.so for libhexnpu.so (UINT16 QNN Whisper).
+val ortAarUrl = "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.30.0/onnxruntime-android-1.30.0.aar"
+val ortAarSha256 = "e7fb945e402205f6db858d65bb78d2bdb0812317b383976c9e3bceb4862c73f1"
+val ortDir: File = layout.buildDirectory.dir("generated/ort").get().asFile.also { dir ->
+    val aar = dir.resolve("onnxruntime-android-1.30.0.aar")
+    val header = dir.resolve("headers/onnxruntime_c_api.h")
+    val libArm64 = dir.resolve("jni/arm64-v8a/libonnxruntime.so")
+    val libX8664 = dir.resolve("jni/x86_64/libonnxruntime.so")
+    fun sha256(f: File) = MessageDigest.getInstance("SHA-256").let { d ->
+        f.inputStream().use { input ->
+            val buf = ByteArray(65536)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (n > 0) d.update(buf, 0, n)
+            }
+        }
+        d.digest().joinToString("") { "%02x".format(it) }
+    }
+    if (!header.isFile || !libArm64.isFile || !libX8664.isFile || !aar.isFile || sha256(aar) != ortAarSha256) {
+        dir.mkdirs()
+        if (!aar.isFile || sha256(aar) != ortAarSha256) {
+            val part = Files.createTempFile(dir.toPath(), aar.name, ".part")
+            try {
+                val digest = MessageDigest.getInstance("SHA-256")
+                URI(ortAarUrl).toURL().openConnection().apply {
+                    connectTimeout = 30_000
+                    readTimeout = 180_000
+                }.getInputStream().use { stream ->
+                    DigestInputStream(stream, digest).use { input ->
+                        Files.newOutputStream(part).use { output -> input.copyTo(output) }
+                    }
+                }
+                check(digest.digest().joinToString("") { "%02x".format(it) } == ortAarSha256) {
+                    "onnxruntime-android-1.30.0.aar checksum mismatch"
+                }
+                Files.move(part, aar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(part)
+            }
+        }
+        ZipFile(aar).use { zip ->
+            for (entry in zip.entries()) {
+                if (!entry.isDirectory && (entry.name.startsWith("headers/") ||
+                        entry.name == "jni/arm64-v8a/libonnxruntime.so" ||
+                        entry.name == "jni/x86_64/libonnxruntime.so")) {
+                    val out = dir.resolve(entry.name)
+                    out.parentFile.mkdirs()
+                    zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+                }
+            }
+        }
+    }
+}
+
 // Labs › Dictation sounds plays desktop Hex's own sound sets, read from the repository rather than copied: the
 // dictation sounds of each set only (none of the onboarding sounds), as assets/sounds/<set>/<sound>.wav.
 val soundAssets = layout.buildDirectory.dir("generated/sounds/assets")
@@ -154,15 +210,19 @@ android {
         minSdk = 31
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 26
-        versionName = "0.2.4-fold.20"
+        versionCode = 27
+        versionName = "0.2.4-fold.21"
         buildConfigField("String", "FEEDBACK_KEY", "\"$feedbackKey\"")
         // Labs › Diagnostics: Hex Preview and debug builds (below), never the Play release.
         buildConfigField("boolean", "DIAGNOSTICS", "false")
         ndk { abiFilters += "arm64-v8a" }
         externalNativeBuild.cmake {
-            arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
-            targets += listOf("hexspeech", "hexenglish")
+            arguments += listOf(
+                "-DANDROID_STL=c++_static",
+                "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                "-DORT_DIR=${ortDir.absolutePath}",
+            )
+            targets += listOf("hexspeech", "hexenglish", "hexnpu")
         }
     }
     externalNativeBuild.cmake {
@@ -208,7 +268,25 @@ android {
     sourceSets["release"].java.srcDir("src/play/java")
     // Dictation times ten seconds of this same bundled recording in every build.
     sourceSets["main"].assets.srcDir("src/diagnostics/assets")
-    packaging.resources.excludes += "DebugProbesKt.bin"
+    packaging {
+        resources.excludes += "DebugProbesKt.bin"
+        jniLibs {
+            // Hexagon HTP DSP loader maps libQnnHtpV79Skel.so from nativeLibraryDir.
+            useLegacyPackaging = true
+            // Precompiled Snapdragon 8 Elite (Hexagon V79) context binaries do not need online prepare or other DSP/GPU backends.
+            excludes += listOf(
+                "lib/x86/libonnxruntime.so",
+                "**/libQnnHtpPrepare.so",
+                "**/libQnnGpu.so",
+                "**/libQnnDsp*.so",
+                "**/libQnnHtpV68*.so",
+                "**/libQnnHtpV69*.so",
+                "**/libQnnHtpV73*.so",
+                "**/libQnnHtpV75*.so",
+                "**/libQnnHtpV81*.so",
+            )
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     // TypingModel.asset maps each typing file through openFd, which fails on a compressed asset (TypingAssetsTest).
     // Labs › Dictation sounds hands SoundPool each sound through openFd too.
@@ -275,8 +353,13 @@ tasks.matching { it.name.matches(Regex("merge(Debug|Release|Preview)NativeLibs")
         val libraries = outputs.files.asFileTree.matching { include("**/*.so") }.files
         check(libraries.isNotEmpty()) { "No native libraries to check" }
         for (library in libraries) {
-            // Prebuilt sherpa-onnx-2.0.2.aar is pinned by SHA-256 above; ONNX Runtime references dlopen/prctl.
-            if (library.name in setOf("libsherpa-onnx-jni.so", "libonnxruntime.so")) continue
+            // Prebuilt sherpa-onnx-2.0.2.aar (pinned by SHA-256 above) and Maven ONNX Runtime / QNN Runtime
+            // reference dlopen/prctl and export their C/QNN runtime symbols.
+            if (library.name in setOf(
+                    "libsherpa-onnx-jni.so", "libonnxruntime.so", "libonnxruntime4j_jni.so",
+                    "libonnxruntime_providers_qnn.so", "libQnnHtp.so", "libQnnHtpV79Stub.so",
+                    "libQnnHtpV79Skel.so", "libQnnSystem.so",
+                )) continue
             val process = ProcessBuilder(cmake.path, "-DNM=${tool.path}", "-DLIB=${library.path}", "-P", script.path)
                 .redirectErrorStream(true).start()
             val output = process.inputStream.bufferedReader().readText()
@@ -294,6 +377,11 @@ dependencies {
     // The keyboard's emoji panel (Apache 2.0): categories, recents and skin tones, all kept on the device.
     implementation("androidx.emoji2:emoji2-emojipicker:1.7.0")
     implementation(files(sherpaAar))
+    // Optional Whisper Large V3 Turbo (Qualcomm Hexagon NPU) runtime: ONNX Runtime 1.30.0 (MIT),
+    // QNN Execution Provider plugin 2.7.0 (MIT), and QNN Runtime 2.51.0 (Qualcomm AI Model Hub License).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.30.0")
+    implementation("com.qualcomm.qti:onnxruntime-android-qnn:2.7.0")
+    implementation("com.qualcomm.qti:qnn-runtime:2.51.0")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     androidTestImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")

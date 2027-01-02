@@ -7,6 +7,11 @@ quantized to 8 bits by the transcribe.cpp authors; downloaded only when you ask.
 Optional Parakeet TDT 0.6B v3 (Dictation › On this phone): model weights by NVIDIA, CC BY 4.0, converted to int8 ONNX
 by the k2-fsa/sherpa-onnx project; downloaded only when you ask. Runtime: sherpa-onnx 2.0.2 (Apache License 2.0) and
 ONNX Runtime (MIT). See sherpa-onnx.txt and cc-by-4.0.txt.
+Optional Whisper Turbo for AI chip (Dictation › On this phone): Whisper Large V3 Turbo weights by OpenAI (MIT) and
+multilingual.tiktoken vocabulary by OpenAI (MIT), quantized and compiled for Qualcomm Snapdragon 8 Elite via Qualcomm
+AI Hub Models (BSD-3-Clause); downloaded only when you ask. Runtime: ONNX Runtime Android 1.30.0 (MIT), ONNX Runtime
+QNN Execution Provider 2.7.0 (MIT), and Qualcomm QNN Runtime 2.51.0 (Qualcomm AI Model Hub License).
+See qnn-runtime-notice.txt.
 Silero VAD (silero_vad.onnx): speech activity detector by Silero Team, distributed via k2-fsa/sherpa-onnx. MIT.
 transcribe.cpp by the transcribe.cpp authors, with ggml, miniz and Silero VAD code. MIT. See transcribe.cpp.txt.
 Kotlin and AndroidX: Apache License 2.0. LLVM libc++: Apache 2.0 with LLVM exceptions.

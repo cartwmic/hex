@@ -5,6 +5,9 @@
 -keep class ly.anoma.hex.speech.Parakeet {
     native <methods>;
 }
+-keep class ly.anoma.hex.speech.NpuWhisperNative {
+    native <methods>;
+}
 
 # Drop diagnostic calls from managed release code, including dependencies.
 -assumenosideeffects class android.util.Log {
@@ -19,3 +22,4 @@
 }
 -keep class ly.anoma.hex.typing.SentenceModel { native <methods>; }
 -keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class ai.onnxruntime.** { *; }

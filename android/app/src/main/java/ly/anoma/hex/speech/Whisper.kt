@@ -73,6 +73,8 @@ internal object SpeechModel {
     private var english = 0L
     /** Optional Parakeet TDT 0.6B v3 session, while it is the model loaded. */
     private var parakeetV3: ParakeetV3Recognizer? = null
+    /** Optional Whisper Large V3 Turbo (Qualcomm Hexagon NPU) session, while it is the model loaded. */
+    private var npuWhisper: NpuWhisperRecognizer? = null
     /** Whether libhexenglish.so has been loaded in this process: until then nothing touches [Parakeet]. */
     @Volatile private var englishUsed = false
     /** Android's available memory below which an English dictation keeps today's model, when that is the one loaded,
@@ -119,7 +121,12 @@ internal object SpeechModel {
 
     @Synchronized fun prepare(app: Context, engine: Engine, translate: Boolean = false): Boolean {
         val before = opened
-        if (!translate && SpeechPreferences(app).parakeetV3 && openParakeetV3(app)) {
+        val prefs = SpeechPreferences(app)
+        if (!translate && prefs.npuWhisper && openNpuWhisper(app)) {
+            keep()
+            return opened != before
+        }
+        if (!translate && prefs.parakeetV3 && openParakeetV3(app)) {
             keep()
             return opened != before
         }
@@ -150,11 +157,16 @@ internal object SpeechModel {
     @Synchronized fun decode(app: Context, pcm: ShortArray, count: Int, options: SpeechOptions, job: Long): Decoded {
         val before = opened
         decodeAt = 0L; decodeCpu = -1L; whisperRan = false
-        val v3Text = if (options.parakeetV3 && !options.translate && openParakeetV3(app)) {
+        val npuText = if (options.npuWhisper && !options.translate && openNpuWhisper(app)) {
+            decodeStarts()
+            npuWhisper?.decode(pcm, count, options.spoken)
+        } else null
+        val v3Text = if (npuText == null && options.parakeetV3 && !options.translate && openParakeetV3(app)) {
             decodeStarts()
             parakeetV3?.decode(pcm, count)
         } else null
-        val decoded = if (v3Text != null) Decoded(v3Text, ran = RanOn.Standard)
+        val directText = npuText ?: v3Text
+        val decoded = if (directText != null) Decoded(directText, ran = RanOn.Standard)
         else transcribe(engineFor(options), pcm, count, { abandoned == job },
             english = { audio, n -> openEnglish(app) ?: decodeEnglish(app, audio, n, options.recognitionHints, job) },
             standard = { audio, n -> decodeStandard(app, audio, n, options.languages.joinToString(",") { it.code }, options.translate,
@@ -284,7 +296,7 @@ internal object SpeechModel {
 
     @Synchronized fun measureParakeetV3Clips(app: Context, clips: List<ShortArray>): List<ParakeetClip>? {
         if (clips.isEmpty()) return emptyList()
-        unload(); freeEnglish(); freeParakeetV3()
+        unload(); freeEnglish(); freeParakeetV3(); freeNpuWhisper()
         val results = ArrayList<ParakeetClip>(clips.size)
         for ((index, pcm) in clips.withIndex()) {
             var coldMs: Long? = null
@@ -304,6 +316,35 @@ internal object SpeechModel {
         return results
     }
 
+    @Synchronized fun measureNpuWhisperClips(
+        app: Context,
+        clips: List<Pair<String, ShortArray>>,
+    ): List<ParakeetClip>? {
+        if (clips.isEmpty()) return emptyList()
+        unload(); freeEnglish(); freeParakeetV3(); freeNpuWhisper()
+        val results = ArrayList<ParakeetClip>(clips.size)
+        val clipTimes = ArrayList<Pair<String, Long>>(clips.size)
+        for ((index, entry) in clips.withIndex()) {
+            val (title, pcm) = entry
+            var coldMs: Long? = null
+            var coldText: String? = null
+            if (index == 0) {
+                val coldStart = System.nanoTime()
+                if (!openNpuWhisper(app)) return null
+                coldText = npuWhisper?.decode(pcm, pcm.size, DictationLanguage.English) ?: return null
+                coldMs = (System.nanoTime() - coldStart) / 1_000_000L
+            }
+            val warmStart = System.nanoTime()
+            val warmText = npuWhisper?.decode(pcm, pcm.size, DictationLanguage.English) ?: coldText ?: return null
+            val warmMs = (System.nanoTime() - warmStart) / 1_000_000L
+            results += ParakeetClip(coldMs, warmMs, warmText)
+            clipTimes += title to warmMs
+        }
+        NpuWhisperRecognizer.recordClipTimes(clipTimes)
+        keep()
+        return results
+    }
+
     /** Ends [job]'s decode at whisper.cpp's next check (after an encoder pass or a token). Not under the lock,
      * which that decode holds. */
     fun abort(job: Long) { abandoned = job; Whisper.abort(job); if (englishUsed) Parakeet.abort(job) }
@@ -311,7 +352,7 @@ internal object SpeechModel {
     /** Frees the model off the caller's thread (it may wait for a dictation in progress). */
     fun releaseSoon() { timer.execute(::release) }
 
-    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish(); freeParakeetV3(); SpeechDetector.release() }
+    @Synchronized private fun release() { pending?.cancel(false); pending = null; unload(); freeEnglish(); freeParakeetV3(); freeNpuWhisper(); SpeechDetector.release() }
 
     /** Only Small accepts the short encoder window. A timing run never changes the user's choice
      * or reports a fallback as the requested model. */
@@ -322,7 +363,7 @@ internal object SpeechModel {
         val installed = model.installed(app)?.absolutePath
         if (handle != 0L && installed != null && loaded == installed) return model
         if (handle != 0L && loaded == "" && installed == null && model == ModelStore.small) return null
-        unload(); freeEnglish(); freeParakeetV3()
+        unload(); freeEnglish(); freeParakeetV3(); freeNpuWhisper()
         if (model != ModelStore.small && shortOfMemory(app)) {
             return if (requested != null) null else load(app, ModelStore.small)
         }
@@ -355,7 +396,7 @@ internal object SpeechModel {
         if (english != 0L) return null
         val file = ModelStore.english.verified(app) ?: return EnglishResult.Unavailable(Unready.NoFile)
         if (shortOfMemory(app)) return EnglishResult.Unavailable(Unready.LowMemory)
-        unload(); freeParakeetV3()
+        unload(); freeParakeetV3(); freeNpuWhisper()
         val loadedSession = try {
             Parakeet.load(file.absolutePath, threads)
         } catch (_: UnsatisfiedLinkError) {
@@ -376,7 +417,7 @@ internal object SpeechModel {
         if (parakeetV3 != null) return true
         val bundle = ParakeetV3Store.verified(app) ?: return false
         if (shortOfMemory(app)) return false
-        unload(); freeEnglish()
+        unload(); freeEnglish(); freeNpuWhisper()
         val openedSession = ParakeetV3Recognizer.open(bundle, threads) ?: return false
         opened++
         parakeetV3 = openedSession
@@ -384,6 +425,19 @@ internal object SpeechModel {
     }
 
     private fun freeParakeetV3() { parakeetV3?.release(); parakeetV3 = null }
+
+    private fun openNpuWhisper(app: Context): Boolean {
+        if (npuWhisper != null) return true
+        val bundle = NpuWhisperStore.verified(app) ?: return false
+        if (shortOfMemory(app)) return false
+        unload(); freeEnglish(); freeParakeetV3()
+        val openedSession = NpuWhisperRecognizer.open(app, bundle) ?: return false
+        opened++
+        npuWhisper = openedSession
+        return true
+    }
+
+    private fun freeNpuWhisper() { npuWhisper?.release(); npuWhisper = null }
 
     private fun shortOfMemory(app: Context): Boolean {
         // Debug builds only: "adb shell setprop log.tag.HexLowMemory DEBUG" acts out a shortage, to see the fallback.

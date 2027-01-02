@@ -403,9 +403,11 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                         Card {
                             val selected = remember(revision) { speech.localModel }
                             val parakeetSelected = remember(revision) { speech.parakeetV3 }
-                            LocalModels(selected, parakeetSelected, download,
+                            val npuSelected = remember(revision) { speech.npuWhisper }
+                            LocalModels(selected, parakeetSelected, npuSelected, download,
                                 select = { speech.localModel = it },
-                                selectParakeet = { speech.parakeetV3 = it })
+                                selectParakeet = { speech.parakeetV3 = it },
+                                selectNpu = { speech.npuWhisper = it })
                             // Not while Automatic chooses among several languages: those dictations all use today's model.
                             // Chosen for this phone (Labs › Pick the English model for this phone), the line says what is
                             // true now: waiting for Wi-Fi, downloading, stopped, or in use.
@@ -1063,15 +1065,21 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     }
 }
 
-@Composable private fun LocalModels(selected: ModelStore, parakeetSelected: Boolean, downloadSmall: () -> Unit,
-                                    select: (ModelStore) -> Unit, selectParakeet: (Boolean) -> Unit) {
+@Composable private fun LocalModels(selected: ModelStore, parakeetSelected: Boolean, npuSelected: Boolean,
+                                    downloadSmall: () -> Unit, select: (ModelStore) -> Unit,
+                                    selectParakeet: (Boolean) -> Unit, selectNpu: (Boolean) -> Unit) {
     val app = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val running by LocalSample.running.collectAsState()
     val results by LocalSample.results.collectAsState()
     val comparing by ly.anoma.hex.speech.SpeechCompare.running.collectAsState()
+    val compareResult by ly.anoma.hex.speech.SpeechCompare.result.collectAsState()
     val compareSummary by ly.anoma.hex.speech.SpeechCompare.summary.collectAsState()
+    val npuReport by ly.anoma.hex.speech.SpeechCompare.npuReport.collectAsState()
     val parakeetState by ly.anoma.hex.speech.ParakeetV3Store.state.collectAsState()
+    val npuState by ly.anoma.hex.speech.NpuWhisperStore.state.collectAsState()
+    val npuFallback by ly.anoma.hex.speech.NpuWhisperRecognizer.fallbackNotice.collectAsState()
+    var copiedReport by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { LocalSample.cancel() } }
     Entry("On this phone", "Switch to Small to finish a pending dictation. Translation uses Small. Each timing uses the same 10 seconds of recorded speech.", noteLines = Int.MAX_VALUE)
     for ((store, name) in ModelStore.localModels) {
@@ -1086,7 +1094,7 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
         }
         val title = "Whisper $name · ${store.megabytes} MB"
         if (state == ModelStore.State.Ready) {
-            val active = !parakeetSelected && selected == store
+            val active = !parakeetSelected && !npuSelected && selected == store
             Entry(title, if (active) "Selected. $guidance" else guidance,
                 if (active) "✓" else "Use", { select(store) }, titleLines = 2, noteLines = 4)
             if (running == store) {
@@ -1136,16 +1144,6 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
     if (parakeetState == ModelStore.State.Ready) {
         Entry(parakeetTitle, if (parakeetSelected) "Selected. $parakeetGuidance" else parakeetGuidance,
             if (parakeetSelected) "✓" else "Use", { selectParakeet(true) }, titleLines = 2, noteLines = 4)
-        Entry(
-            if (comparing) "Comparing with server…" else "Compare with my server",
-            compareSummary ?: "Runs built-in 2.5 s, 5 s, 8 s and 11 s samples cold and warm, showing text, wait seconds and errors for phone beside server.",
-            "",
-            if (comparing || running != null) null else ({
-                scope.launch(Dispatchers.Default) { ly.anoma.hex.speech.SpeechCompare.run(app) }
-                Unit
-            }),
-            titleLines = 2, noteLines = 20,
-        )
         Entry("Remove Parakeet v3", action = if (comparing) null else ({
             if (parakeetSelected) selectParakeet(false)
             ly.anoma.hex.speech.ParakeetV3Store.delete(app)
@@ -1165,6 +1163,122 @@ private fun PracticeCard(practice: String, mod: Modifier = Modifier, change: (St
             }), titleLines = 2, noteLines = 4)
         if (parakeetState is ModelStore.State.Loading || parakeetState == ModelStore.State.WaitingForWifi)
             Entry("Cancel download", action = { ly.anoma.hex.speech.ParakeetV3Store.delete(app) })
+    }
+    Rule()
+    val npuTitle = "Whisper Turbo (AI chip) · ${ly.anoma.hex.speech.NpuWhisperStore.megabytes} MB"
+    val npuGuidance = "Runs Whisper Large V3 Turbo on Snapdragon 8 Elite’s AI chip (${ly.anoma.hex.speech.NpuWhisperStore.megabytes} MB download, ${ly.anoma.hex.speech.NpuWhisperStore.unpackedMegabytes} MB unpacked). Falls back to the normal model on other phones."
+    if (npuState == ModelStore.State.Ready) {
+        val statusPrefix = when {
+            npuFallback != null -> "$npuFallback "
+            npuSelected -> "Selected. "
+            else -> ""
+        }
+        Entry(npuTitle, "$statusPrefix$npuGuidance",
+            if (npuSelected) "✓" else "Use", { selectNpu(true) }, titleLines = 2, noteLines = 5)
+        Entry("Remove Whisper Turbo (AI chip)", action = if (comparing) null else ({
+            if (npuSelected) selectNpu(false)
+            ly.anoma.hex.speech.NpuWhisperStore.delete(app)
+        }))
+    } else {
+        val action = modelAction(npuState)
+        val note = when (val progress = npuState) {
+            is ModelStore.State.Loading -> "Downloading ${progress.percent}% of ${ly.anoma.hex.speech.NpuWhisperStore.megabytes} MB"
+            is ModelStore.State.Retry -> stringResource(fastEnglishProblem(progress.problem))
+            ModelStore.State.WaitingForWifi -> "Waiting for Wi-Fi (${ly.anoma.hex.speech.NpuWhisperStore.megabytes} MB download)"
+            else -> null
+        }
+        Entry(npuTitle, note ?: npuGuidance,
+            action?.let { stringResource(it) } ?: "", if (action == null) null else ({
+                if (npuState == ModelStore.State.WaitingForWifi) ly.anoma.hex.speech.NpuWhisperStore.useMobileData(app)
+                else ly.anoma.hex.speech.NpuWhisperStore.download(app)
+            }), titleLines = 2, noteLines = 5)
+        if (npuState is ModelStore.State.Loading || npuState == ModelStore.State.WaitingForWifi)
+            Entry("Cancel download", action = { ly.anoma.hex.speech.NpuWhisperStore.delete(app) })
+    }
+    if (parakeetState == ModelStore.State.Ready || npuState == ModelStore.State.Ready) {
+        Rule()
+        Entry(
+            if (comparing) "Comparing with server…" else "Compare with my server",
+            if (compareResult == null) compareSummary ?: "Runs built-in 2.5 s, 5 s, 8 s and 11 s clips across Phone (CPU), Phone (AI chip) and My server."
+            else "Tap to run the 4 built-in clips again.",
+            "",
+            if (comparing || running != null) null else ({
+                copiedReport = false
+                scope.launch(Dispatchers.Default) { ly.anoma.hex.speech.SpeechCompare.run(app) }
+                Unit
+            }),
+            titleLines = 2, noteLines = 4,
+        )
+        compareResult?.let { res ->
+            CompareTable(res)
+        }
+        val reportText = npuReport ?: ly.anoma.hex.speech.NpuWhisperRecognizer.lastDiagnostics.format()
+        Entry(
+            if (copiedReport) "AI chip report copied" else "Copy AI chip report",
+            "Chip, load time, clip times and any error. No recordings or spoken text.",
+            if (copiedReport) "✓" else "Copy",
+            {
+                app.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(hexClip("Hex AI chip report", reportText))
+                copiedReport = true
+            },
+            titleLines = 2, noteLines = 3,
+        )
+    }
+}
+
+@Composable private fun CompareTable(result: ly.anoma.hex.speech.SpeechCompare.ComparisonResult) {
+    val ink = colorResource(R.color.ink)
+    val muted = colorResource(R.color.quiet)
+    val headerStyle = TextStyle(color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    val titleStyle = TextStyle(color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    val metricStyle = TextStyle(color = ink, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    val bodyStyle = TextStyle(color = muted, fontSize = 11.sp, lineHeight = 14.sp)
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText("Phone (CPU)", style = headerStyle, modifier = Modifier.weight(1f))
+            BasicText("Phone (AI chip)", style = headerStyle, modifier = Modifier.weight(1f))
+            BasicText("My server", style = headerStyle, modifier = Modifier.weight(1f))
+        }
+        for (clip in result.clips) {
+            Spacer(Modifier.height(10.dp))
+            BasicText(clip.title, style = titleStyle)
+            Spacer(Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompareCell(clip.local, showCold = true, metricStyle = metricStyle, bodyStyle = bodyStyle, modifier = Modifier.weight(1f))
+                CompareCell(clip.npu, showCold = true, metricStyle = metricStyle, bodyStyle = bodyStyle, modifier = Modifier.weight(1f))
+                CompareCell(clip.server, showCold = false, metricStyle = metricStyle, bodyStyle = bodyStyle, modifier = Modifier.weight(1f))
+            }
+        }
+        ly.anoma.hex.speech.SpeechCompare.formatBattery(result.battery)?.let { line ->
+            Spacer(Modifier.height(10.dp))
+            BasicText(line, style = bodyStyle)
+        }
+    }
+}
+
+@Composable private fun CompareCell(
+    side: ly.anoma.hex.speech.SpeechCompare.Side?,
+    showCold: Boolean,
+    metricStyle: TextStyle,
+    bodyStyle: TextStyle,
+    modifier: Modifier,
+) {
+    Column(modifier = modifier) {
+        if (side == null) {
+            BasicText("—", style = bodyStyle)
+        } else if (side.note != null) {
+            BasicText(side.note, style = bodyStyle)
+        } else {
+            val wait = if (showCold && side.coldMs != null) {
+                String.format(java.util.Locale.ROOT, "%.2fs (cold %.2fs)", side.warmMs / 1000.0, side.coldMs / 1000.0)
+            } else {
+                String.format(java.util.Locale.ROOT, "%.2fs", side.warmMs / 1000.0)
+            }
+            BasicText("$wait · ${side.errors}/${side.words} wrong", style = metricStyle)
+            Spacer(Modifier.height(2.dp))
+            BasicText(side.text, style = bodyStyle)
+        }
     }
 }
 

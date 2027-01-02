@@ -1,0 +1,68 @@
+package ly.anoma.hex.speech
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.file.Files
+import java.util.Base64
+
+class NpuWhisperStoreTest {
+    @Test fun pinnedBundleMetadataMatchesExpectedSize() {
+        assertEquals(5, NpuWhisperStore.unpackedFiles.size)
+        assertEquals(826_574_323L, NpuWhisperStore.downloadBytes)
+        assertEquals(827, NpuWhisperStore.megabytes)
+        assertEquals(982_531_735L, NpuWhisperStore.unpackedBytes)
+        assertEquals(983, NpuWhisperStore.unpackedMegabytes)
+    }
+
+    @Test fun emptyDirectoryIsNotInstalled() {
+        val root = Files.createTempDirectory("npu-whisper-test").toFile()
+        try {
+            assertNull(NpuWhisperStore.installedIn(root))
+            assertNull(NpuWhisperStore.verifiedIn(root))
+            val dir = NpuWhisperStore.dirIn(root)
+            dir.mkdirs()
+            dir.resolve("multilingual.tiktoken").writeText("wrong")
+            assertNull(NpuWhisperStore.installedIn(root))
+            NpuWhisperStore.deleteIn(root)
+            assertFalse(dir.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun tiktokenDecoderDecodesUtf8AndSkipsSpecialTokens() {
+        val tmp = Files.createTempFile("tiktoken-test", ".txt").toFile()
+        try {
+            val enc = Base64.getEncoder()
+            tmp.writeText(
+                listOf(
+                    "${enc.encodeToString("Hello".toByteArray())} 10",
+                    "${enc.encodeToString(", world!".toByteArray())} 11",
+                ).joinToString("\n"),
+            )
+            val decoder = TiktokenDecoder.load(tmp)
+            val text = decoder.decode(intArrayOf(50258, 50259, 50360, 50364, 10, 11, 50257))
+            assertEquals("Hello, world!", text)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Test fun diagnosticReportContainsNoSpokenText() {
+        val report = NpuWhisperRecognizer.Diagnostics(
+            chip = "Qualcomm SM8750 (hw: qcom)",
+            qnnFound = true,
+            loadMs = 640L,
+            clipTimesMs = listOf("2.5 s clip" to 210L, "11 s clip" to 380L),
+            error = null,
+        ).format()
+        assertTrue(report.contains("Chip: Qualcomm SM8750"))
+        assertTrue(report.contains("AI chip (QNN HTP) found: yes"))
+        assertTrue(report.contains("Model load: 0.64s (640 ms)"))
+        assertTrue(report.contains("2.5 s clip: 0.21s (210 ms)"))
+        assertFalse(report.contains("Americans"))
+    }
+}
