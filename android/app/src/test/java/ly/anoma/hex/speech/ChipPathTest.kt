@@ -42,9 +42,9 @@ class ChipPathTest {
             val part = pcm.copyOf(minOf(clip.samples, pcm.size))
             val text = chip!!.decode(part, part.size, DictationLanguage.English, clip.title)
             println("${clip.title}: $text")
-            assertEquals(text, 0, wordErrors(clip.reference, text!!))
+            assertEquals(text, 0, SpeechCompare.wordErrors(clip.reference, text!!))
             // Without a named language it finds the language itself.
-            assertEquals(0, wordErrors(clip.reference, chip.decode(part, part.size, DictationLanguage.entries.first { it != DictationLanguage.English })!!))
+            assertEquals(0, SpeechCompare.wordErrors(clip.reference, chip.decode(part, part.size, DictationLanguage.entries.first { it != DictationLanguage.English })!!))
         }
         assertEquals("silence is not a crash", true, chip!!.decode(ShortArray(16_000), 16_000) != null)
         val report = NpuWhisperRecognizer.lastDiagnostics.format()
