@@ -185,7 +185,11 @@ class HexKeyboard : InputMethodService() {
             swipeUnavailable = ::swipeUnavailable,
             swipeWatch = { if (feedback.swipeReport) SwipeLog.of(this).watch else null },
             swipeLmPrepare = { SwipeLm.prepare(applicationContext, it) },
-            swipeLmRerank = { prefix, cands -> SwipeLm.rerankIfReady(applicationContext, prefix, cands) },
+            swipeLmRerank = { prefix, cands ->
+                SwipeLm.rerankIfReady(applicationContext, prefix, cands) { outcome ->
+                    if (feedback.swipeReport) SwipeLog.of(this).recordLm(outcome)
+                }
+            },
             learnWord = ::learnWord,
             rememberSpelling = { language, spelling ->
                 val revision = feedback.vocabularyRevision

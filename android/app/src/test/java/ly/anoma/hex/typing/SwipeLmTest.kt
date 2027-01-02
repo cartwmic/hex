@@ -51,6 +51,23 @@ class SwipeLmTest {
         assertTrue(ModelStore.swipeLm.fileName.endsWith(".gguf"))
     }
 
+    @Test fun timeoutStatsCountSlowSwipesAndFormatReportLine() {
+        val stats = SwipeLmStats()
+        assertEquals(null, stats.reportLine())
+        stats.recordInTime()
+        stats.recordInTime()
+        stats.recordTimeout()
+        assertEquals(3, stats.attempted)
+        assertEquals(2, stats.inTime)
+        assertEquals(1, stats.timedOut)
+        assertEquals(
+            "Larger swipe language model: 3 swipes tried, 2 in time, 1 over 50 ms (old way answered).",
+            stats.reportLine(),
+        )
+        stats.reset()
+        assertEquals(null, stats.reportLine())
+    }
+
     @Test fun swipeLmIsOffByDefaultAndBlockedInPrivateOrPasswordFields() {
         val context = RuntimeEnvironment.getApplication()
         val prefs = TypingPreferences(context)

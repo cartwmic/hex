@@ -13,6 +13,8 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 import ly.anoma.hex.typing.KeyGrid
 import ly.anoma.hex.typing.KeyPoint
+import ly.anoma.hex.typing.SwipeLmOutcome
+import ly.anoma.hex.typing.SwipeLmStats
 
 /** What a person did right after a swipe, and how sure it is that the swipe was misread. */
 internal enum class SwipeSign(val label: String) {
@@ -131,6 +133,9 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
     private val samples = ArrayList<SwipeSample>()
     private val counts = sortedMapOf<String, IntArray>()
     private var since = ""
+    private var lmTried = 0
+    private var lmInTime = 0
+    private var lmTimedOut = 0
     private var loaded = false
     private var lines = 0
     /** Counts [clear]s, so a swipe still on its way to the disk is not kept after one. */
@@ -144,8 +149,40 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
         runCatching { swipes.forEachLine { line -> lines++; SwipeSample.read(line)?.let(samples::add) } }
         runCatching { totals.forEachLine { line ->
             val f = line.split('\t')
-            if (f[0] == "since") since = f[1] else counts[f[0]] = IntArray(SwipeSign.entries.size) { f[it + 1].toInt() }
+            when {
+                f[0] == "since" -> since = f[1]
+                f[0] == "lm" && f.size >= 4 -> {
+                    lmTried = f[1].toInt()
+                    lmInTime = f[2].toInt()
+                    lmTimedOut = f[3].toInt()
+                }
+                else -> counts[f[0]] = IntArray(SwipeSign.entries.size) { f[it + 1].toInt() }
+            }
         } }
+    }
+
+    /** Records one attempt of the optional larger swipe language model alongside the swipe report totals. */
+    fun recordLm(outcome: SwipeLmOutcome) {
+        val at = cleared
+        disk.execute { synchronized(this) {
+            if (at != cleared) return@execute
+            load()
+            lmTried++
+            when (outcome) {
+                SwipeLmOutcome.InTime -> lmInTime++
+                SwipeLmOutcome.TimedOut -> lmTimedOut++
+                SwipeLmOutcome.Fallback -> Unit
+            }
+            if (counts.isNotEmpty()) runCatching { writeTotals() }
+        } }
+    }
+
+    private fun writeTotals() {
+        val rows = ArrayList<String>(counts.size + 2)
+        rows += "since\t$since"
+        if (lmTried > 0) rows += "lm\t$lmTried\t$lmInTime\t$lmTimedOut"
+        for ((mode, n) in counts) rows += mode + "\t" + n.joinToString("\t")
+        replace(totals, rows)
     }
 
     private fun add(sign: SwipeSign, word: String, became: String, place: Int, path: SwipePath) {
@@ -168,7 +205,7 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
                     if (++lines > 2 * LIMIT + 100) { replace(swipes, samples.map(SwipeSample::line)); lines = samples.size }
                     else swipes.appendText(sample.line() + "\n")
                 }
-                replace(totals, listOf("since\t$since") + counts.map { (mode, n) -> mode + "\t" + n.joinToString("\t") })
+                writeTotals()
             }
         } }
     }
@@ -181,7 +218,7 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
     /** Everything kept goes, at once. */
     @Synchronized fun clear() {
         watch.forget(); cleared++
-        samples.clear(); counts.clear(); since = ""; lines = 0; loaded = true
+        samples.clear(); counts.clear(); since = ""; lmTried = 0; lmInTime = 0; lmTimedOut = 0; lines = 0; loaded = true
         dir.listFiles()?.forEach { it.delete() }
     }
 
@@ -199,6 +236,7 @@ internal class SwipeLog(private val dir: File, private val disk: Executor = Exec
             out += String.format(Locale.ROOT, "%s: %d swipes, %d misread (%.1f%%): %d picked another word (sure), %d deleted and replaced (likely). %d only deleted (unsure, not counted).",
                 mode, all, missed, 100.0 * missed / all, n[SwipeSign.Picked.ordinal], n[SwipeSign.Replaced.ordinal], n[SwipeSign.Deleted.ordinal])
         }
+        SwipeLmStats.formatReportLine(lmTried, lmInTime, lmTimedOut)?.let { out += it }
         val missed = samples.filter { it.sign != SwipeSign.Right }.takeLast(SHOWN).asReversed()
         if (missed.isNotEmpty()) out += "Misread words, newest first. Distances are in keys, from where the swipe started and ended to the right word's first and last key:"
         for (s in missed) {

@@ -523,7 +523,7 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                                 Rule()
                                 Toggle(
                                     "Larger swipe language model",
-                                    "Uses earlier English words in the sentence to choose between swiped readings. Downloads $lmSize MB on Wi-Fi when you tap Download and runs only on this phone (unloads after 2 minutes idle; never in passwords or private fields).",
+                                    "Uses earlier English words in the sentence to choose between swiped words. Costs $lmSize MB once, over Wi-Fi, and about 140 MB of memory while typing (unloads after 2 minutes idle). If it takes longer than 50 ms, the old way answers. Nothing leaves the phone; never used in passwords or private fields.",
                                     swipeLm,
                                     noteLines = Int.MAX_VALUE,
                                 ) {
@@ -1355,7 +1355,7 @@ private fun SwipeLmTiming() {
     var timing by remember { mutableStateOf(false) }
     var result by rememberSaveable { mutableStateOf<String?>(null) }
     Entry(if (timing) "Timing swipe language model…" else "Time swipe language model",
-        result ?: "Times 16 built-in swipe examples with prefix cache warm. Nothing is sent or saved.",
+        result ?: "Phone speed is an estimate until you run this here. Times 16 built-in swipe examples with the prefix ready. Nothing is sent or saved.",
         "", if (timing) null else ({
             timing = true
             scope.launch {

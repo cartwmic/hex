@@ -45,6 +45,12 @@ class SwipeReportReaderTest {
         assertEquals(2, parsed.modes[0].total)
         assertEquals(2, parsed.modes[0].misread)
         assertEquals(2, parsed.entries.size)
+        assertEquals(null, parsed.swipeLm)
+
+        val withLm = SwipeReportReader.parse(
+            text + "\nLarger swipe language model: 10 swipes tried, 8 in time, 2 over 50 ms (old way answered)."
+        )
+        assertEquals(SwipeLmReportTiming(10, 8, 2), withLm?.swipeLm)
 
         val summary = SwipeReportReader.summarize(parsed, inVocab = { it != "zxqvblorp" })
         assertEquals(1, summary.inStrip)

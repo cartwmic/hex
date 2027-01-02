@@ -10,6 +10,7 @@ SAMPLE_COPIED_REPORT = """\
 Hex swipe report, Hex 0.2.4-fold.23, since 2027-01-02
 folded, one-handed: 120 swipes, 18 misread (15.0%): 12 picked another word (sure), 6 deleted and replaced (likely). 3 only deleted (unsure, not counted).
 unfolded, full width: 30 swipes, 1 misread (3.3%): 1 picked another word (sure), 0 deleted and replaced (likely). 0 only deleted (unsure, not counted).
+Larger swipe language model: 50 swipes tried, 47 in time, 3 over 50 ms (old way answered).
 Misread words, newest first. Distances are in keys, from where the swipe started and ended to the right word's first and last key:
 world → would · picked another word (sure) · choice 1 in the strip · start 0.2, end 0.3 · 200 dp, folded, one-handed · 2027-01-02
 form → from · picked another word (sure) · choice 2 in the strip · start 0.1, end 0.2 · 200 dp, folded, one-handed · 2027-01-02
@@ -50,6 +51,7 @@ class ReadSwipeReportTest(unittest.TestCase):
         self.assertEqual(parsed.since, "2027-01-02")
         self.assertEqual(len(parsed.modes), 2)
         self.assertEqual(len(parsed.entries), 12)
+        self.assertEqual(parsed.swipe_lm, rsr.SwipeLmTiming(50, 47, 3))
 
         summary = rsr.analyze(parsed, self.lexicon)
         self.assertEqual(summary["confirmed_entries"], 11)

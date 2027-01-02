@@ -10,6 +10,7 @@ import ly.anoma.hex.typing.KeyGrid
 import ly.anoma.hex.typing.KeyPoint
 import ly.anoma.hex.typing.SpatialDecoder
 import ly.anoma.hex.typing.Suggestion
+import ly.anoma.hex.typing.SwipeLmOutcome
 import ly.anoma.hex.typing.TypingModel
 import ly.anoma.hex.typing.TypingPreferences
 import org.junit.Assert.assertEquals
@@ -171,5 +172,17 @@ class SwipeLogTest {
     @Test fun theSwitchSaysWhatIsKept() {
         for (said in listOf("one in 5", "passwords", "private tabs", "never the words around", "stays on this phone", "no backup"))
             assertTrue(said, said in SWIPE_REPORT_SAYS)
+    }
+    @Test fun largerSwipeLmTimingSurvivesRestartAndClearsWithReport() {
+        log.recordLm(SwipeLmOutcome.InTime)
+        log.recordLm(SwipeLmOutcome.TimedOut)
+        Field().run { swipe("world", "would"); leave() }
+        log.recordLm(SwipeLmOutcome.InTime)
+        val expected = "Larger swipe language model: 3 swipes tried, 2 in time, 1 over 50 ms (old way answered)."
+        assertTrue(expected in log.report("24")!!)
+        val again = SwipeLog(File(folder.root, "swipes"), { it.run() }, Always) { "later" }
+        assertTrue(expected in again.report("24")!!)
+        again.clear()
+        assertNull(again.report("24"))
     }
 }

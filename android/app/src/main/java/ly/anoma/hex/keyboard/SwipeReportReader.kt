@@ -32,11 +32,18 @@ internal data class SwipeReportEntry(
     val day: String,
 )
 
+internal data class SwipeLmReportTiming(
+    val tried: Int,
+    val inTime: Int,
+    val timedOut: Int,
+)
+
 internal data class ParsedSwipeReport(
     val version: String,
     val since: String,
     val modes: List<SwipeReportMode>,
     val entries: List<SwipeReportEntry>,
+    val swipeLm: SwipeLmReportTiming? = null,
 )
 
 internal data class SwipeReportSummary(
@@ -63,6 +70,9 @@ internal object SwipeReportReader {
             """(\d+)\s+deleted and replaced \(likely\)\.\s+""" +
             """(\d+)\s+only deleted \(unsure, not counted\)\.\s*$"""
     )
+    private val lmRe = Regex(
+        """^Larger swipe language model:\s+(\d+)\s+swipes tried,\s+(\d+)\s+in time,\s+(\d+)\s+over 50 ms \(old way answered\)\.\s*$"""
+    )
     private val entryRe = Regex(
         """^(.+?)\s+(?:→|->)\s+(.+?)\s+·\s+""" +
             """(picked another word \(sure\)|deleted it and wrote another \(likely\)|only deleted it \(unsure\))\s+·\s+""" +
@@ -79,11 +89,21 @@ internal object SwipeReportReader {
         var since = "unknown"
         val modes = ArrayList<SwipeReportMode>()
         val entries = ArrayList<SwipeReportEntry>()
+        var swipeLm: SwipeLmReportTiming? = null
         for (line in lines) {
             val hm = headerRe.matchEntire(line)
             if (hm != null) {
                 version = hm.groupValues[1]
                 since = hm.groupValues[2]
+                continue
+            }
+            val lm = lmRe.matchEntire(line)
+            if (lm != null) {
+                swipeLm = SwipeLmReportTiming(
+                    tried = lm.groupValues[1].toInt(),
+                    inTime = lm.groupValues[2].toInt(),
+                    timedOut = lm.groupValues[3].toInt(),
+                )
                 continue
             }
             val mm = modeRe.matchEntire(line)
@@ -118,7 +138,7 @@ internal object SwipeReportReader {
             }
         }
         if (modes.isEmpty() && entries.isEmpty()) return null
-        return ParsedSwipeReport(version, since, modes, entries)
+        return ParsedSwipeReport(version, since, modes, entries, swipeLm)
     }
 
     fun classify(entry: SwipeReportEntry, inVocab: (String) -> Boolean, offsetThreshold: Double = 0.6): SwipeMissCause {

@@ -5,6 +5,8 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 import ly.anoma.hex.speech.ModelStore
 
 /** Pure candidate reranking for the optional on-demand larger swipe language model (SmolLM2-135M Q8_0). */
@@ -51,12 +53,46 @@ internal data class SwipeLmSample(
     val scratchMiB: Double,
 )
 
+internal enum class SwipeLmOutcome {
+    InTime,
+    TimedOut,
+    Fallback,
+}
+
+/** Counts how often the larger swipe model answered in time vs fell back to the old way (> 50 ms). */
+internal class SwipeLmStats {
+    private val tried = AtomicInteger(0)
+    private val answered = AtomicInteger(0)
+    private val slow = AtomicInteger(0)
+
+    val attempted: Int get() = tried.get()
+    val inTime: Int get() = answered.get()
+    val timedOut: Int get() = slow.get()
+
+    fun recordInTime() { tried.incrementAndGet(); answered.incrementAndGet() }
+    fun recordTimeout() { tried.incrementAndGet(); slow.incrementAndGet() }
+    fun recordOtherFallback() { tried.incrementAndGet() }
+    fun reset() { tried.set(0); answered.set(0); slow.set(0) }
+
+    fun reportLine(): String? = formatReportLine(tried.get(), answered.get(), slow.get())
+
+    companion object {
+        fun formatReportLine(tried: Int, inTime: Int, timedOut: Int): String? {
+            if (tried <= 0) return null
+            return "Larger swipe language model: $tried swipes tried, $inTime in time, $timedOut over 50 ms (old way answered)."
+        }
+    }
+}
+
 /** Optional on-demand SmolLM2-135M (Q8_0 GGUF) swipe reranker running in libhexspeech.so via ggml.
  * Loaded lazily when the user enables it and downloads the model; unloaded after [KEEP_MS] idle or memory trim. */
 internal object SwipeLm {
     private const val KEEP_MS = 120_000L
     private const val LIFT_TIMEOUT_MS = 50L
     private const val THREADS = 4
+
+    internal val stats = SwipeLmStats()
+    fun reportLine(): String? = stats.reportLine()
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "Hex swipe LM").apply { isDaemon = true } }
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "Hex swipe LM idle").apply { isDaemon = true } }
@@ -131,6 +167,7 @@ internal object SwipeLm {
         prefix: String,
         candidates: List<SwipeDecoder.Candidate>,
         timeoutMs: Long = LIFT_TIMEOUT_MS,
+        onOutcome: ((SwipeLmOutcome) -> Unit)? = null,
     ): List<SwipeDecoder.Candidate>? {
         if (prefix.isBlank() || candidates.size < 2) return null
         val file = ModelStore.swipeLm.installed(context) ?: return null
@@ -144,10 +181,23 @@ internal object SwipeLm {
             }
         }
         return try {
-            val logProbs = future.get(timeoutMs, TimeUnit.MILLISECONDS) ?: return null
+            val logProbs = future.get(timeoutMs, TimeUnit.MILLISECONDS)
+            if (logProbs == null) {
+                stats.recordOtherFallback()
+                onOutcome?.invoke(SwipeLmOutcome.Fallback)
+                return null
+            }
+            stats.recordInTime()
+            onOutcome?.invoke(SwipeLmOutcome.InTime)
             scheduleIdleUnload()
             SwipeLmRerank.rerank(candidates, logProbs)
+        } catch (_: TimeoutException) {
+            stats.recordTimeout()
+            onOutcome?.invoke(SwipeLmOutcome.TimedOut)
+            null
         } catch (_: Exception) {
+            stats.recordOtherFallback()
+            onOutcome?.invoke(SwipeLmOutcome.Fallback)
             null
         }
     }

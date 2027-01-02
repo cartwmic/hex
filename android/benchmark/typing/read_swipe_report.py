@@ -52,6 +52,9 @@ MODE_RE = re.compile(
     r"(\d+)\s+deleted and replaced \(likely\)\.\s+"
     r"(\d+)\s+only deleted \(unsure, not counted\)\.\s*$"
 )
+LM_RE = re.compile(
+    r"^Larger swipe language model:\s+(\d+)\s+swipes tried,\s+(\d+)\s+in time,\s+(\d+)\s+over 50 ms \(old way answered\)\.\s*$"
+)
 ENTRY_RE = re.compile(
     r"^(.+?)\s+(?:→|->)\s+(.+?)\s+·\s+"
     r"(picked another word \(sure\)|deleted it and wrote another \(likely\)|deleted it and replaced \(likely\)|only deleted it \(unsure\))\s+·\s+"
@@ -101,12 +104,20 @@ class SwipeEntry:
 
 
 @dataclasses.dataclass(frozen=True)
+class SwipeLmTiming:
+    tried: int
+    in_time: int
+    timed_out: int
+
+
+@dataclasses.dataclass(frozen=True)
 class ParsedReport:
     version: str
     since: str
     modes: list[ModeStats]
     entries: list[SwipeEntry]
     source_kind: str
+    swipe_lm: SwipeLmTiming | None = None
 
 
 class HxtmLexicon:
@@ -201,11 +212,16 @@ def parse_report_text(text: str) -> ParsedReport:
     since = "unknown"
     modes: list[ModeStats] = []
     entries: list[SwipeEntry] = []
+    swipe_lm: SwipeLmTiming | None = None
 
     for ln in lines:
         m = HEADER_RE.match(ln)
         if m:
             version, since = m.group(1), m.group(2)
+            continue
+        m = LM_RE.match(ln)
+        if m:
+            swipe_lm = SwipeLmTiming(int(m.group(1)), int(m.group(2)), int(m.group(3)))
             continue
         m = MODE_RE.match(ln)
         if m:
@@ -243,7 +259,7 @@ def parse_report_text(text: str) -> ParsedReport:
 
     if not modes and not entries:
         raise ValueError("No Hex swipe report header, mode summary, or miss lines recognized")
-    return ParsedReport(version=version, since=since, modes=modes, entries=entries, source_kind="copied_report")
+    return ParsedReport(version=version, since=since, modes=modes, entries=entries, source_kind="copied_report", swipe_lm=swipe_lm)
 
 
 def parse_swipes_tsv(lines: Iterable[str]) -> ParsedReport:
@@ -449,6 +465,7 @@ def analyze(report: ParsedReport, lexicon: HxtmLexicon | None, offset_threshold:
         "verdict": verdict,
         "reason": reason,
         "confirmed": confirmed,
+        "swipe_lm": report.swipe_lm,
     }
 
 
@@ -470,6 +487,13 @@ def format_report(summary: dict, redact: bool = False) -> str:
             f"  - {m.mode}: {m.total} swipes, {m.misread} misread ({100*m.misread_rate:.1f}%, "
             f"95% CI {100*lo:.1f}-{100*hi:.1f}%): {m.picked} picked, {m.replaced} replaced, "
             f"{m.deleted} deleted-only. (±3 pp CI needs ~{need} swipes; {more} more)"
+        )
+
+    if summary.get("swipe_lm") is not None:
+        lm = summary["swipe_lm"]
+        pct_to = (100.0 * lm.timed_out / lm.tried) if lm.tried else 0.0
+        out.append(
+            f"  - Larger swipe LM: {lm.tried} tried, {lm.in_time} in time, {lm.timed_out} over 50 ms ({pct_to:.1f}% fell back to old way)"
         )
 
     n = summary["confirmed_entries"]
