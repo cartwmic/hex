@@ -14,7 +14,7 @@ private const val VAD_WINDOW = 512
 private const val VAD_THRESHOLD = 0.5f
 private const val VAD_MIN_SILENCE_S = 0.25f
 private const val VAD_MIN_SPEECH_S = 0.10f
-private const val VAD_SILENCE_PEAK = 1e-4f
+private const val VAD_SILENCE_PEAK = 0.001f
 private const val VAD_TARGET_PEAK = 0.5f
 private const val VAD_MAX_GAIN = 16f
 

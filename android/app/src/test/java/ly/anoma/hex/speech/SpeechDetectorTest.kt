@@ -10,7 +10,7 @@ import kotlin.math.abs
 class SpeechDetectorTest {
     @Test fun pureSilenceReturnsNull() {
         assertNull(normalizeForVad(ShortArray(16_000)))
-        assertNull(normalizeForVad(ShortArray(16_000) { 2 }))
+        assertNull(normalizeForVad(ShortArray(16_000) { 8 })) // -72 dBFS quantization floor
     }
 
     @Test fun quietAudioIsBoostedUpToTargetPeak() {
