@@ -677,6 +677,27 @@ class NeverSuggestTest {
         assertTrue("Expected short horizontal swipe in 200dp one-handed mode to read: $readings", "we" in readings)
     }
 
+    /** Swipe practice changes its words each time: a set must not be easier than another. */
+    @Test fun practiceSetsAreEquallyHard() {
+        val reader = swipeReader("en"); val pitch = 20.0
+        val layout = KeyGrid(grid.centres.mapValues { (_, p) -> KeyPoint(p.x * pitch / grid.pitchX, p.y) }, pitch, grid.pitchY)
+        val adjusted = ly.anoma.hex.keyboard.ThumbWidth.swipeGrid(layout, 1f, true)
+        val scores = ly.anoma.hex.practiceSets.map { words ->
+            assertEquals(30, words.toSet().size)
+            words.sumOf { word ->
+                val random = java.util.Random(712)
+                (0 until 100).count {
+                    val noisy = KeyGrid(layout.centres.mapValues { (_, p) ->
+                        KeyPoint(p.x + random.nextGaussian() * 9, p.y + random.nextGaussian() * 9) }, pitch, grid.pitchY)
+                    val (xs, ys, ts) = swipe(word, noisy, step = 5.0, pauses = emptySet())
+                    reader.ranked(reader.decode(xs, ys, ts, xs.size, adjusted, null, 8).candidates).firstOrNull() == word
+                }
+            } / 30.0
+        }
+        assertEquals(90, ly.anoma.hex.practiceSets.flatten().toSet().size)
+        assertTrue("$scores", scores.max() - scores.min() < 2.0)
+    }
+
     private fun swipeGrid(language: String): KeyGrid {
         val rows = ly.anoma.hex.keyboard.KeyboardLetters.rows(language)
         val columns = maxOf(rows[0].length, rows[1].length)

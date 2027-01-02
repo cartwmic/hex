@@ -75,11 +75,11 @@ private enum class Page(val title: Int) {
     Feedback(R.string.feedback_send_feedback), Diagnostics(R.string.diagnostics),
     Replacements(R.string.words_replacements), WordsFile(R.string.words_file), KeyColors(R.string.key_color),
     HoldDelays(R.string.hold_delay), Holds(R.string.hold_space), Sounds(R.string.dictation_sound),
-    HardwareShortcuts(R.string.hardware_shortcut), Practice(R.string.swipe_practice), History(R.string.dictation_history);
+    HardwareShortcuts(R.string.hardware_shortcut), Practice(R.string.swipe_practice), SwipeReport(R.string.swipe_report), History(R.string.dictation_history);
     val parent get() = when (this) {
         Diagnostics, KeyColors, HoldDelays, Holds, Sounds, HardwareShortcuts -> Labs
         Language, Styles, Replacements, WordsFile, History -> Dictation
-        Layout, Height, Practice -> Keyboard
+        Layout, Height, Practice, SwipeReport -> Keyboard
         Policy, Licences -> Privacy
         Licence -> Licences
         else -> Home
@@ -468,9 +468,12 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                     }
                     Page.History -> DictationHistoryPage(speech, revision)
                     Page.Practice -> SwipePracticePage(swipe) { typing.swipe = true }
+                    Page.SwipeReport -> SwipeReportPage(typing, revision)
                     Page.Keyboard -> {
                         Card {
                             Entry(stringResource(R.string.swipe_practice), "30 English words · Score stays on this phone", action = { open(Page.Practice) })
+                            Rule()
+                            Entry(stringResource(R.string.swipe_report), "Which swiped words you had to change · Stays on this phone", action = { open(Page.SwipeReport) })
                             Rule()
                             Entry(stringResource(R.string.settings_keyboard_layout),
                                 if (selectedLayout == null) stringResource(R.string.settings_layout_follows, automatic.label) else null,

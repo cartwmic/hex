@@ -22,11 +22,23 @@ internal val practiceWords = listOf(
     "first", "could", "again", "watch", "night", "good", "think", "today", "stop", "thanks"
 )
 
-internal data class PracticeRound(val index: Int = 0, val correct: Int = 0) {
-    val prompt get() = practiceWords.getOrNull(index)
+/** Each practice takes the next set, so knowing the words doesn't look like better swiping. The sets read equally well
+ * on simulated swipes in one-handed mode (SwipePracticeTest). */
+internal val practiceSets = listOf(practiceWords, listOf(
+    "brown", "tower", "offer", "each", "feel", "their", "call", "table", "have", "music",
+    "earth", "front", "near", "maybe", "final", "bring", "level", "know", "often", "would",
+    "month", "other", "usual", "learn", "match", "five", "small", "early", "note", "clear"
+), listOf(
+    "close", "river", "drink", "just", "line", "which", "fall", "build", "idea", "light",
+    "still", "funny", "word", "black", "issue", "grass", "local", "make", "space", "every",
+    "order", "event", "video", "clean", "voice", "fine", "large", "extra", "door", "check"
+))
+
+internal data class PracticeRound(val index: Int = 0, val correct: Int = 0, val words: List<String> = practiceWords) {
+    val prompt get() = words.getOrNull(index)
     fun score(word: String): PracticeRound {
         val expected = prompt ?: return this
-        return PracticeRound(index + 1, correct + if (expected.equals(word, ignoreCase = true)) 1 else 0)
+        return copy(index = index + 1, correct = correct + if (expected.equals(word, ignoreCase = true)) 1 else 0)
     }
 }
 
@@ -71,19 +83,24 @@ internal fun SwipePracticePage(enabled: Boolean, enable: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("swipe_practice", Context.MODE_PRIVATE) }
     var saved by remember { mutableIntStateOf(prefs.getInt("score", -1)) }
+    // A score from before there were several sets is the first one, made with the first set.
+    var first by remember { mutableIntStateOf(prefs.getInt("first", saved)) }
+    var rounds by remember { mutableIntStateOf(prefs.getInt("rounds", if (saved < 0) 0 else 1)) }
+    val words = practiceSets[rounds % practiceSets.size]
     var index by rememberSaveable { mutableIntStateOf(0) }
     var correct by rememberSaveable { mutableIntStateOf(0) }
     var previous by remember { mutableStateOf("") }
     var running by rememberSaveable { mutableStateOf(false) }
     if (!running) {
         if (saved >= 0) {
-            Label("$saved out of ${practiceWords.size} correct", size = 23)
-            Action("Delete score") {
-                prefs.edit().remove("score").apply()
-                saved = -1
+            Label("$saved out of ${words.size} correct", size = 23)
+            if (rounds > 1) Label("First practice: $first out of ${words.size}", muted = true)
+            Action(if (rounds > 1) "Delete scores" else "Delete score") {
+                prefs.edit().remove("score").remove("first").remove("rounds").apply()
+                saved = -1; first = -1; rounds = 0
             }
         }
-        Label("Swipe each English word once with Hex Fold. Only the first choice counts. Only your latest score is saved, on this phone.", lines = 6)
+        Label("Swipe each English word once with Hex Fold. Only the first choice counts. Each practice has other words, equally hard. Your first and latest scores are saved, on this phone.", lines = 6)
         if (!enabled) Action("Turn on swipe typing", enable)
         else Action(if (saved < 0) "Start practice" else "Try again") {
             index = 0
@@ -93,11 +110,11 @@ internal fun SwipePracticePage(enabled: Boolean, enable: () -> Unit) {
         }
         return
     }
-    Label("Word ${index + 1} of ${practiceWords.size}", muted = true)
-    Label(practiceWords[index], size = 30)
+    Label("Word ${index + 1} of ${words.size}", muted = true)
+    Label(words[index], size = 30)
     AndroidView(modifier = Modifier.fillMaxWidth(), factory = { ctx ->
         PracticeField(ctx) { word ->
-            val round = PracticeRound(index, correct)
+            val round = PracticeRound(index, correct, words)
             val next = round.score(word)
             previous = if (next.correct > correct) "Correct" else "Expected ${round.prompt} · Read ${word.ifEmpty { "nothing" }}"
             correct = next.correct
@@ -105,7 +122,9 @@ internal fun SwipePracticePage(enabled: Boolean, enable: () -> Unit) {
             if (next.prompt == null) {
                 running = false
                 saved = correct
-                prefs.edit().putInt("score", correct).apply()
+                if (rounds == 0) first = correct
+                rounds++
+                prefs.edit().putInt("score", correct).putInt("first", first).putInt("rounds", rounds).apply()
                 previous = ""
             }
         }.apply {

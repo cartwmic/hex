@@ -182,6 +182,7 @@ class HexKeyboard : InputMethodService() {
             adaptiveTouch = { if (feedback.adaptiveTouch) AdaptiveTouchStore.get(this) else null },
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
             swipeUnavailable = ::swipeUnavailable,
+            swipeWatch = { if (feedback.swipeReport) SwipeLog.of(this).watch else null },
             learnWord = ::learnWord,
             rememberSpelling = { language, spelling ->
                 val revision = feedback.vocabularyRevision

@@ -1226,7 +1226,8 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
             ime.engine.cancelSwipe()
             return
         }
-        ime.engine.endSwipe(readings, decoded.candidates.associate { it.text to it.cost })
+        ime.engine.endSwipe(readings, decoded.candidates.associate { it.text to it.cost },
+            if (ime.feedback.swipeReport) SwipePath.of(st.xs, st.ys, st.ts, st.count, grid, (width / density).roundToInt(), swipeMode()) else null)
     }
 
     /** The system took the touch away: nothing goes in. */
@@ -1332,7 +1333,10 @@ internal class KeyPlaneView(context: Context, private val ime: HexKeyboard, priv
         return KeyRect(bars.minOf { it.left + it.paddingLeft - shiftPx(it).toDouble() }, top,
             bars.maxOf { it.right - it.paddingRight - shiftPx(it).toDouble() }, top + spaceKey.height - spaceKey.paddingTop - spaceKey.paddingBottom)
     }
-    private fun swipeGrid(grid: KeyGrid) = ThumbWidth.swipeGrid(grid, density, width < host.width - host.paddingLeft - host.paddingRight)
+    private fun oneHanded() = width < host.width - host.paddingLeft - host.paddingRight
+    /** The screen and the keys a swipe was made on, as Keyboard › Swipe report names them. */
+    private fun swipeMode() = (if (SplitKeys.applies(resources.configuration)) "unfolded" else "folded") + if (oneHanded()) ", one-handed" else ", full width"
+    private fun swipeGrid(grid: KeyGrid) = ThumbWidth.swipeGrid(grid, density, oneHanded())
 
     private fun geometry(): KeyGrid? {
         grid?.let { return it }

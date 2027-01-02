@@ -60,6 +60,8 @@ internal class KeyboardEngine(
     private val candidateWorker: Executor? = null,
     private val sentenceScores: ((String, List<String>) -> Map<String, Float>)? = null,
     private val rememberSpelling: ((String, String) -> Unit)? = null,
+    /** Keyboard › Swipe report while it is on, else null. */
+    private val swipeWatch: () -> SwipeWatch? = { null },
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -283,6 +285,7 @@ internal class KeyboardEngine(
         }
         tracker.finish()
         edited()
+        swipeWatch()?.settle()
         // The previous field's word, composing region and all, is gone with it.
         composing = false; composingStart = -1; hangul.reset()
         editor = attribute
@@ -979,6 +982,7 @@ internal class KeyboardEngine(
             resetTyping()
             val after = advanceBefore(b, old.length, inserted)
             if (holds) heldAnchor = after else pickedAnchor = after
+            watchedSwipes()?.wordEnded(after)
             showPredictions(after)
             inputDone()
         }
@@ -1105,6 +1109,7 @@ internal class KeyboardEngine(
     }
     private fun afterSpace(now: Long, after: String) {
         spaceAnchor = after; spaceAt = now
+        watchedSwipes()?.wordEnded(after)
         showPredictions(after); inputDone()
     }
 
@@ -1198,7 +1203,7 @@ internal class KeyboardEngine(
         }
         // A mark, digit or Return ends the word as typed; a letter outside a word, or an emoji, is nothing to follow.
         if (value.length == 1 && !value[0].isLetter()) teachEnd(text) else adaptive?.forget()
-        if (mark) learnKept(b)
+        if (mark) { learnKept(b); watchedSwipes()?.wordEnded(b) }
         val observe = mark && w != null && pad == null && !afterSwipe && canEndWord()
         val ok = commitToTarget(value)
         if (ok && observe && w != null) observeSpelling(w, text)
@@ -1332,6 +1337,7 @@ internal class KeyboardEngine(
     /** The editor or the keyboard went away: forget the word, never carry it to the next field. */
     fun leave() {
         tracker.finish(); main?.removeCallbacks(checkDictation)
+        swipeWatch()?.settle()
         adaptive?.forget(); adaptive?.save()
         shift.reset()
         edited(); resetTyping(); clearSpaces(); word = null; showStrip(emptyList())
@@ -1453,6 +1459,10 @@ internal class KeyboardEngine(
         if (dictated != null) offerUndo(null); continuation.clear(); forgetSwipe(); retries.forget()
     }
 
+    /** Keyboard › Swipe report follows swipes here: never in a password, a field that asks not to be learned from (a
+     * browser's incognito tab) or an address. */
+    private fun watchedSwipes() = swipeWatch()?.takeIf { learnsTyping && !secure && !exactField && wordField }
+
     // MARK: Swipe typing (Keyboard › Swipe typing; SwipeTyping.kt and KeyPlaneView)
 
     /** What a swipe here is read with: the layout's reader and the word before. */
@@ -1498,7 +1508,7 @@ internal class KeyboardEngine(
     /** The swipe ended: its best reading goes in (none when [readings] is empty, as for a cancelled swipe), after a
      * space unless the text before ends in one or in opening punctuation, with a capital from shift or the sentence,
      * and the strip offers the next three. The next tapped letter goes in after a space; a closing mark against it. */
-    fun endSwipe(readings: List<String>, costs: Map<String, Double> = emptyMap()) {
+    fun endSwipe(readings: List<String>, costs: Map<String, Double> = emptyMap(), path: SwipePath? = null) {
         if (!swiping) return
         swiping = false
         val w = word
@@ -1515,6 +1525,7 @@ internal class KeyboardEngine(
         val current = Swiped(text, alternatives)
         swiped = current; takenBack = null
         swipeAnchor = advanceBefore(b, 0, inserted)
+        if (path != null) watchedSwipes()?.swiped(path, text, alternatives, b)
         showSwipeAlternatives(alternatives)
         rankSwipeAlternatives(w, current, ordered, costs, b, capital, stripGeneration)
         inputDone()
@@ -1557,6 +1568,7 @@ internal class KeyboardEngine(
                 val updated = swipeAlternatives(w, reordered, capital, beforeText).map(::smartWord)
                 if (updated != current.alternatives) {
                     swiped = Swiped(current.word, updated)
+                    watchedSwipes()?.offered(updated)
                     showSwipeAlternatives(updated)
                 }
             }
@@ -1621,6 +1633,7 @@ internal class KeyboardEngine(
             val b = before()
             if (!sameAnchor(back.second, b) || !commitToTarget(text)) { forgetSwipe(); return false }
             takenBack = null
+            watchedSwipes()?.putBack()
             swiped = Swiped(text, emptyList()); swipeAnchor = advanceBefore(b, 0, text)
             showStrip(emptyList()); inputDone(); return true
         }
@@ -1628,6 +1641,7 @@ internal class KeyboardEngine(
         if (text !in s.alternatives) return false
         val b = before()
         if (!sameAnchor(swipeAnchor, b) || !replace(s.word, text)) { forgetSwipe(); return false }
+        watchedSwipes()?.picked(text)
         val alternatives = (listOf(s.word) + s.alternatives.filter { it != text }).take(3)
         swiped = Swiped(text, alternatives); swipeAnchor = advanceBefore(b, s.word.length, text)
         showSwipeAlternatives(alternatives)
@@ -1646,6 +1660,7 @@ internal class KeyboardEngine(
         val left = advanceBefore(b, s.word.length, "")
         swiped = null
         retries.tookBack(s.word, left)
+        watchedSwipes()?.deleted()
         takenBack = s.word to left
         showStrip(listOf(Suggestion(s.word, Suggestion.Kind.Word)))
         refreshCaps()

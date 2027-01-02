@@ -512,4 +512,5 @@
     <string name="quick_copied">Copied. Paste it where you were typing.</string>
     <string name="quick_close">Close</string>
     <string name="swipe_practice">Swipe practice</string>
+    <string name="swipe_report">Swipe report</string>
 </resources>
