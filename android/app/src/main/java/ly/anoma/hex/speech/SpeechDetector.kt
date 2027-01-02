@@ -5,6 +5,7 @@ import android.util.Log
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
+import java.io.File
 import kotlin.math.abs
 
 private const val VAD_ASSET = "silero_vad.onnx"
@@ -91,9 +92,10 @@ internal object SpeechDetector {
         vad?.let { return it }
         if (failed) return null
         return runCatching {
+            val file = ensureModelFile(app)
             val config = VadModelConfig(
                 sileroVadModelConfig = SileroVadModelConfig(
-                    model = VAD_ASSET,
+                    model = file.absolutePath,
                     threshold = VAD_THRESHOLD,
                     minSilenceDuration = VAD_MIN_SILENCE_S,
                     minSpeechDuration = VAD_MIN_SPEECH_S,
@@ -104,7 +106,26 @@ internal object SpeechDetector {
                 provider = "cpu",
                 debug = false,
             )
-            Vad(app.assets, config).also { vad = it }
-        }.onFailure { failed = true }.getOrNull()
+            Vad(null, config).also { vad = it }
+        }.onFailure {
+            failed = true
+            System.err.println("HexVad open failed: ${it.javaClass.simpleName}: ${it.message}")
+        }.getOrNull()
+    }
+
+    private fun ensureModelFile(app: Context): File {
+        val dir = app.applicationContext.noBackupFilesDir
+        val dest = File(dir, VAD_ASSET)
+        if (dest.isFile && dest.length() == 643_854L) return dest
+        dir.mkdirs()
+        val part = File(dir, "$VAD_ASSET.part")
+        app.assets.open(VAD_ASSET).use { input ->
+            part.outputStream().use { output -> input.copyTo(output) }
+        }
+        if (!part.renameTo(dest)) {
+            part.copyTo(dest, overwrite = true)
+            part.delete()
+        }
+        return dest
     }
 }
