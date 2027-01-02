@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
         refresh()
         ModelStore.localModels.keys.forEach { it.refresh(this) }
         ModelStore.english.refresh(this)
+        ModelStore.swipeLm.refresh(this)
         ly.anoma.hex.speech.ParakeetV3Store.refresh(this)
         ly.anoma.hex.speech.NpuWhisperStore.refresh(this)
         setContent {

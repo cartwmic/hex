@@ -2,6 +2,11 @@ Hex by Christopher Langton. MIT License (hex.txt). https://github.com/anomalyco/
 Hex Fold is an unofficial fork, not affiliated with Hex's author or with Qualcomm. https://github.com/cartwmic/hex
 Google BERT uncased L-2 H-128 A-2 weights and vocabulary, unmodified. Apache License 2.0 (apache-2.0.txt).
 https://huggingface.co/google/bert_uncased_L-2_H-128_A-2/tree/30b0a37ccaaa32f332884b96992754e246e48c5f
+Optional larger swipe language model (Keyboard › Larger swipe language model): SmolLM2-135M weights and tokenizer
+by HuggingFaceTB (commit 93efa2f097d58c2a74874c7e644dbc9b0cee75a2), converted to Q8_0 GGUF by ggml-org (commit
+1076b85d135017971845b19b8d07df1479155988); downloaded only when you ask. Apache License 2.0 (apache-2.0.txt).
+https://huggingface.co/HuggingFaceTB/SmolLM2-135M
+https://huggingface.co/ggml-org/SmolLM2-135M-GGUF
 Whisper model weights by OpenAI; Q5_1 conversion distributed by Georgi Gerganov. MIT.
 whisper.cpp and ggml by Georgi Gerganov and contributors. MIT.
 Faster English dictation (Labs): Parakeet TDT-CTC 110M model weights by NVIDIA, CC BY 4.0, converted to GGUF and

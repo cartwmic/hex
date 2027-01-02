@@ -21,5 +21,6 @@
     public static int println(...);
 }
 -keep class ly.anoma.hex.typing.SentenceModel { native <methods>; }
+-keep class ly.anoma.hex.typing.SwipeLm { native <methods>; }
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep class ai.onnxruntime.** { *; }

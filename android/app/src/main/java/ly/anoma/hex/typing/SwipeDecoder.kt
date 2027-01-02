@@ -99,7 +99,7 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
     }
 
     /** A reading: the word as the model spells it (lowercase, with its accents), or an extra word as given. */
-    data class Candidate(val text: String, val cost: Double)
+    data class Candidate(val text: String, val cost: Double, val lmCost: Double = 0.0)
     data class Reading(val candidates: List<Candidate>, val scored: Int)
 
     /** Words read beside the model's, each with its own cost (-ln P): English contractions, which Google
@@ -274,15 +274,16 @@ internal class SwipeDecoder(val model: TypingModel, val parameters: Parameters =
         val order = pool.indices.sortedWith(compareBy { quick[it] })
 
         val previousWord = previous?.let { model.index(it.lowercase()) } ?: -1
-        val scored = ArrayList<Pair<Int, Double>>()
+        val scored = ArrayList<Triple<Int, Double, Double>>()
         for (q in order.take(max(limit, p.shortlist))) {
             val c = pool[q]
             val word = words[c]
             if (word >= 0 && model.neverSuggest.blocksFollowing(word, swears, previousWord)) continue
-            scored.add(word to spatial(c, aligned = true) + p.lmWeight * lmCost(word, previousWord, extras))
+            val lm = p.lmWeight * lmCost(word, previousWord, extras)
+            scored.add(Triple(word, spatial(c, aligned = true) + lm, lm))
         }
         scored.sortBy { it.second }
-        val candidates = scored.take(limit).map { (word, cost) -> Candidate(if (word >= 0) model.text(word) else extras!!.texts[-1 - word], cost) }
+        val candidates = scored.take(limit).map { (word, cost, lm) -> Candidate(if (word >= 0) model.text(word) else extras!!.texts[-1 - word], cost, lm) }
         return Reading(candidates, words.size)
     }
 

@@ -79,6 +79,7 @@ import ly.anoma.hex.typing.SpatialDecoder
 import ly.anoma.hex.typing.TypingModel
 import ly.anoma.hex.typing.TypingPreferences
 import ly.anoma.hex.typing.SentenceModel
+import ly.anoma.hex.typing.SwipeLm
 import ly.anoma.hex.updates.Updates
 
 /** The input method: the editor's lifecycle, the views and dictation. Typing lives in [KeyboardEngine]. */
@@ -183,6 +184,8 @@ class HexKeyboard : InputMethodService() {
             fastTaps = { if (feedback.fastTaps) FastTaps(feedback.fastTapsGain) { feedback.fastTapsGain = it } else null },
             swipeUnavailable = ::swipeUnavailable,
             swipeWatch = { if (feedback.swipeReport) SwipeLog.of(this).watch else null },
+            swipeLmPrepare = { SwipeLm.prepare(applicationContext, it) },
+            swipeLmRerank = { prefix, cands -> SwipeLm.rerankIfReady(applicationContext, prefix, cands) },
             learnWord = ::learnWord,
             rememberSpelling = { language, spelling ->
                 val revision = feedback.vocabularyRevision
@@ -193,6 +196,7 @@ class HexKeyboard : InputMethodService() {
     internal val emojiSearchIndex by lazy { EmojiSearchIndex(assets, words) }
     private val typingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == TypingPreferences.SENTENCE_CONTEXT) engine.sentenceSettingChanged()
+        if (key == TypingPreferences.SWIPE_LM && !feedback.swipeLm) SwipeLm.unload()
         if (key == TypingPreferences.SUGGEST_SWEAR_WORDS) engine.swearWordsChanged()
         if (key == TypingPreferences.KEY_COLORS || key == TypingPreferences.KEY_COLOR) recolor()
         if (key == TypingPreferences.NUMBER_ROW) engine.numberRowChanged()
@@ -1067,7 +1071,10 @@ class HexKeyboard : InputMethodService() {
     // (Android 14+ delivers TRIM_MEMORY_UI_HIDDEN and TRIM_MEMORY_BACKGROUND rather than RUNNING_*).
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW) SpeechModel.releaseSoon()
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            SpeechModel.releaseSoon()
+            SwipeLm.unload()
+        }
     }
     /** This service has ended; a dictation it began may still be written into the history. */
     private var gone = false
@@ -1083,6 +1090,7 @@ class HexKeyboard : InputMethodService() {
         clipKeeper.stop()
         ClipboardHistory.changed = null; expiry.removeCallbacks(expire); awaitExpiry(false)
         bar?.removeCallbacks(pendingLeave)
+        SwipeLm.unload()
         view?.cancelGestures(); view = null; bar = null; engine.surface = null; DictationHistory.of(this).changed = null; capture.retire(); super.onDestroy()
     }
 

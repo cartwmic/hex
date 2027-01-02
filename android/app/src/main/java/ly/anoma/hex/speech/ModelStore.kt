@@ -60,6 +60,11 @@ internal class ModelStore private constructor(private val name: String, private 
         val english = ModelStore("parakeet-tdt_ctc-110m", 135373280L, "7dd44c74a331d788a4e5f8b16913b3feb29ced22cf5613aad0e0f6cd30516296",
             "https://huggingface.co/handy-computer/parakeet-tdt_ctc-110m-gguf/resolve/1c3f0d5378fdd358905cc410a93ed9e64f52d170/parakeet-tdt_ctc-110m-Q8_0.gguf",
             "gguf", wifiFirst = true)
+
+        /** Keyboard › Larger swipe language model: HuggingFaceTB/SmolLM2-135M (Apache 2.0), converted to Q8_0 GGUF by ggml-org. */
+        val swipeLm = ModelStore("smollm2-135m-q8_0", 144810560L, "813966e2b5e5aba261f6f198849a13b815db3c77bf4e389e72aa1e0f35a0d455",
+            "https://huggingface.co/ggml-org/SmolLM2-135M-GGUF/resolve/1076b85d135017971845b19b8d07df1479155988/SmolLM2-135M-Q8_0.gguf",
+            "gguf", wifiFirst = true)
     }
 
     enum class Problem { Connection, Server, Space }

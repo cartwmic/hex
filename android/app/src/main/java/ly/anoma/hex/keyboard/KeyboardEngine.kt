@@ -23,6 +23,7 @@ import ly.anoma.hex.typing.PersonalWords
 import ly.anoma.hex.typing.SmartQuotes
 import ly.anoma.hex.typing.SpatialDecoder
 import ly.anoma.hex.typing.Suggestion
+import ly.anoma.hex.typing.SwipeDecoder
 import ly.anoma.hex.typing.SwipeReader
 import ly.anoma.hex.typing.TypingModel
 import ly.anoma.hex.typing.TypingPreferences
@@ -62,6 +63,8 @@ internal class KeyboardEngine(
     private val rememberSpelling: ((String, String) -> Unit)? = null,
     /** Keyboard › Swipe report while it is on, else null. */
     private val swipeWatch: () -> SwipeWatch? = { null },
+    private val swipeLmPrepare: ((String) -> Unit)? = null,
+    private val swipeLmRerank: ((String, List<SwipeDecoder.Candidate>) -> List<SwipeDecoder.Candidate>?)? = null,
 ) {
     private companion object {
         /** The fix and the decoder's readings wait for this pause in typing: working them out costs a
@@ -1493,7 +1496,26 @@ internal class KeyboardEngine(
         swiping = true
         showStrip(emptyList())
         val b = before()
+        if (swipeLmAllowed()) {
+            val prefix = swipeSentencePrefix(b)
+            if (prefix.isNotBlank()) swipeLmPrepare?.invoke(prefix)
+        }
         return SwipeContext(reader, TypingWord.previousWord(if (SwipeText.needsSpace(b)) "$b " else b).takeIf { it.isNotEmpty() })
+    }
+
+    private fun swipeLmAllowed() =
+        feedback.swipeLm && learnsTyping && !secure && !exactField && !keyEventEditor && plainTextField() &&
+            word?.decoder?.model?.language == "en"
+
+    private fun swipeSentencePrefix(beforeText: String) =
+        beforeText.substringAfterLast('\n').substringAfterLast('.').substringAfterLast('!').substringAfterLast('?').trim()
+
+    fun rerankSwipe(candidates: List<SwipeDecoder.Candidate>): List<SwipeDecoder.Candidate> {
+        val rerank = swipeLmRerank ?: return candidates
+        if (!swipeLmAllowed() || candidates.size < 2) return candidates
+        val prefix = swipeSentencePrefix(before())
+        if (prefix.isBlank()) return candidates
+        return rerank(prefix, candidates) ?: candidates
     }
 
     /** The swipe under way reads as [readings] so far, best first: the strip shows the first, as it would go in. */

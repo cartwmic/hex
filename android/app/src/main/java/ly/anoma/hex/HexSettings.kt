@@ -57,6 +57,7 @@ import ly.anoma.hex.typing.AdaptiveTouchModel
 import ly.anoma.hex.typing.AdaptiveTouchStore
 import ly.anoma.hex.typing.TypingPreferences
 import ly.anoma.hex.typing.SentenceModel
+import ly.anoma.hex.typing.SwipeLm
 import ly.anoma.hex.keyboard.ThumbWidth
 import ly.anoma.hex.keyboard.SplitKeys
 import ly.anoma.hex.updates.Updates
@@ -207,6 +208,8 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
     val storedFixes = remember(revision) { fixStore.hasRecords() }
     var forgetting by remember { mutableStateOf(false) }
     val english = ModelStore.english.state.collectAsState().value
+    val swipeLmState = ModelStore.swipeLm.state.collectAsState().value
+    val swipeLm = remember(revision) { typing.swipeLm }
     var signatureDraft by remember { mutableStateOf(speech.signatureText) }
     val emojiSuggestions = remember(revision) { typing.emojiSuggestions }
     val emojiSearch = remember(revision) { typing.emojiSearch }
@@ -515,6 +518,46 @@ internal fun HexSettings(setup: Setup, speech: SpeechPreferences, typing: Typing
                             Rule(); Toggle(stringResource(R.string.fold_learn), stringResource(R.string.fold_learn_detail),
                                 typing.automaticWords, noteLines = Int.MAX_VALUE) { typing.automaticWords = it }
                             Rule(); Toggle(stringResource(R.string.settings_swipe), stringResource(R.string.settings_swipe_detail), swipe) { typing.swipe = it }
+                            if (swipe) {
+                                val lmSize = ModelStore.swipeLm.megabytes
+                                Rule()
+                                Toggle(
+                                    "Larger swipe language model",
+                                    "Uses earlier English words in the sentence to choose between swiped readings. Downloads $lmSize MB on Wi-Fi when you tap Download and runs only on this phone (unloads after 2 minutes idle; never in passwords or private fields).",
+                                    swipeLm,
+                                    noteLines = Int.MAX_VALUE,
+                                ) {
+                                    typing.swipeLm = it
+                                    if (!it) {
+                                        SwipeLm.unload()
+                                        if (swipeLmState != ModelStore.State.Ready) ModelStore.swipeLm.delete(context)
+                                    }
+                                }
+                                if (swipeLm) {
+                                    Rule()
+                                    when (swipeLmState) {
+                                        ModelStore.State.Available -> Entry("Download swipe model ($lmSize MB)", value = "",
+                                            action = { ModelStore.swipeLm.download(context) })
+                                        ModelStore.State.WaitingForWifi -> Entry("Waiting for Wi-Fi ($lmSize MB)",
+                                            value = stringResource(R.string.model_use_mobile_data),
+                                            action = { ModelStore.swipeLm.useMobileData(context) }, titleLines = 2)
+                                        is ModelStore.State.Loading -> Entry("Downloading swipe model ($lmSize MB) · ${swipeLmState.percent}%")
+                                        is ModelStore.State.Retry -> Entry(stringResource(fastEnglishProblem(swipeLmState.problem)),
+                                            value = stringResource(R.string.model_try_again),
+                                            action = { ModelStore.swipeLm.download(context) })
+                                        ModelStore.State.Ready -> {
+                                            Entry("Swipe model ready ($lmSize MB)", value = "Delete",
+                                                action = {
+                                                    SwipeLm.unload()
+                                                    ModelStore.swipeLm.delete(context)
+                                                    typing.swipeLm = false
+                                                })
+                                            Rule()
+                                            SwipeLmTiming()
+                                        }
+                                    }
+                                }
+                            }
                             Rule(); Toggle(stringResource(R.string.settings_swear_words), stringResource(R.string.settings_swear_words_detail), swearWords) { typing.suggestSwearWords = it }
                             // The words the keyboard keeps and suggests are Android's own personal dictionary.
                             Rule(); Entry(stringResource(R.string.settings_personal_dictionary), stringResource(R.string.settings_personal_dictionary_detail), "↗",
@@ -1300,6 +1343,28 @@ private fun SentenceTiming() {
                     val ms = withContext(Dispatchers.Default) { SentenceModel.sample(assets) }
                     result = ms?.let { "%.2f ms per word on this phone, excluding loading.".format(it) }
                         ?: "Couldn’t time the model on this phone."
+                } finally { timing = false }
+            }
+        }), titleLines = 2, noteLines = 4)
+}
+
+@Composable
+private fun SwipeLmTiming() {
+    val app = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var timing by remember { mutableStateOf(false) }
+    var result by rememberSaveable { mutableStateOf<String?>(null) }
+    Entry(if (timing) "Timing swipe language model…" else "Time swipe language model",
+        result ?: "Times 16 built-in swipe examples with prefix cache warm. Nothing is sent or saved.",
+        "", if (timing) null else ({
+            timing = true
+            scope.launch {
+                try {
+                    val s = withContext(Dispatchers.Default) { SwipeLm.sample(app) }
+                    result = s?.let {
+                        "Median %.1f ms (p95 %.1f ms) per swipe · %.0f MB weights, %.1f MB KV, %.1f MB scratch."
+                            .format(it.medianMs, it.p95Ms, it.weightMiB, it.kvMiB, it.scratchMiB)
+                    } ?: "Couldn’t time the swipe language model on this phone."
                 } finally { timing = false }
             }
         }), titleLines = 2, noteLines = 4)

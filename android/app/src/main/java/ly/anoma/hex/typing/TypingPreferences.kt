@@ -98,6 +98,10 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
     var swipeReport: Boolean
         get() = prefs.getBoolean("swipeReport", false)
         set(value) { prefs.edit().putBoolean("swipeReport", value).apply() }
+    /** Keyboard › Larger swipe language model: optional on-demand SmolLM2-135M (Q8_0) reranker for English swipes. Off until turned on. */
+    var swipeLm: Boolean
+        get() = prefs.getBoolean(SWIPE_LM, false)
+        set(value) { prefs.edit().putBoolean(SWIPE_LM, value).apply() }
     /** Labs › Keyboard › Delete swiped words letter by letter: delete right after a swipe removes one letter
      * instead of taking the word back, as iPhone Hex's experiment (#2323). Off by default. */
     var swipeDeleteLetters: Boolean
@@ -474,6 +478,7 @@ internal class TypingPreferences(private val prefs: SharedPreferences) {
         const val ARABIC_LAYOUT = "arabicLayout"
         const val KOREAN_LAYOUT = "koreanLayout"
         const val SENTENCE_CONTEXT = "sentenceContext"
+        const val SWIPE_LM = "swipeLm"
         const val LEARN_WORDS = "learnWords"
         const val ADAPTIVE_TOUCH = "adaptiveTouch"
         const val FAST_TAPS = "fastTaps"
